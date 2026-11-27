@@ -21,6 +21,11 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.JobExecution;
+import org.springframework.batch.core.JobInstance;
+import org.springframework.batch.core.JobParametersBuilder;
+import org.springframework.batch.core.explore.JobExplorer;
 import org.springframework.batch.core.repository.JobRepository;
 
 import br.com.jards.filepulse.batch.config.RecuperacaoProcessamentoArquivoProperties;
@@ -64,6 +69,9 @@ class RecuperacaoProcessamentoArquivoServiceTest {
         private JobRepository jobRepository;
 
         @Mock
+        private JobExplorer jobExplorer;
+
+        @Mock
         private ControleExecucaoJobService controleExecucaoJobService;
 
         @Mock
@@ -85,6 +93,93 @@ class RecuperacaoProcessamentoArquivoServiceTest {
 
                 diretorioErro = Files.createDirectories(
                                 diretorioTemporario.resolve("erro"));
+        }
+
+        @Test
+        void naoDeveMarcarComoAbandonadoQuandoExecucaoBatchEstaAtiva()
+                        throws IOException {
+
+                Path arquivo = Files.createFile(
+                                diretorioTemporario.resolve("dados.csv"));
+
+                var candidato = criarCandidato(1L, arquivo);
+
+                var processamento = criarProcessamento(
+                                1L,
+                                arquivo,
+                                StatusProcessamentoArquivo.PROCESSANDO);
+
+                when(propriedadesRecuperacao.getAbandonedAfterMinutes())
+                                .thenReturn(30L);
+
+                when(processamentoArquivoRepository.buscarCandidatosAbandonados(
+                                any(LocalDateTime.class)))
+                                .thenReturn(List.of(candidato));
+
+                when(instanciaFilePulseRepository.buscarPorId(ID_INSTANCIA))
+                                .thenReturn(Optional.empty());
+
+                when(processamentoArquivoRepository.buscarPorId(1L))
+                                .thenReturn(Optional.of(processamento));
+
+                when(hashArquivoService.calcular(arquivo))
+                                .thenReturn("hash-teste");
+
+                configurarDiretorioProcessamento();
+
+                var parametrosIdentificacao = new JobParametersBuilder()
+                                .addLong("fileProcessingId", 1L)
+                                .toJobParameters();
+
+                var parametrosExecucao = new JobParametersBuilder()
+                                .addLong("fileProcessingId", 1L)
+                                .addString(
+                                                "attemptId",
+                                                ID_TENTATIVA.toString(),
+                                                false)
+                                .toJobParameters();
+
+                JobInstance instanciaJob = new JobInstance(
+                                1L,
+                                "fileProcessingJob");
+
+                JobExecution execucaoJob = new JobExecution(
+                                instanciaJob,
+                                1L,
+                                parametrosExecucao);
+
+                execucaoJob.setStatus(BatchStatus.STARTED);
+
+                when(jobRepository.getJobInstance(
+                                "fileProcessingJob",
+                                parametrosIdentificacao))
+                                .thenReturn(instanciaJob);
+
+                when(jobExplorer.getJobExecutions(instanciaJob))
+                                .thenReturn(List.of(execucaoJob));
+
+                service.recuperar();
+
+                verify(jobRepository).getJobInstance(
+                                "fileProcessingJob",
+                                parametrosIdentificacao);
+
+                verify(jobExplorer).getJobExecutions(instanciaJob);
+
+                verify(processamentoArquivoRepository, never())
+                                .marcarComoAbandonado(
+                                                anyLong(),
+                                                any(UUID.class),
+                                                anyString());
+
+                verify(movimentacaoArquivoService, never())
+                                .moverParaErro(any(Path.class));
+
+                verify(processamentoArquivoRepository, never())
+                                .atualizarCaminhoFinalArquivo(
+                                                anyLong(),
+                                                anyString(),
+                                                any(StatusProcessamentoArquivo.class));
         }
 
         @Test

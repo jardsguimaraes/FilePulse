@@ -311,7 +311,7 @@ class FencingTransacionalIntegrationTest {
                 SELECT id
                 FROM file_processing
                 WHERE id = ?
-                FOR UPDATE NOWAIT
+                FOR NO KEY UPDATE NOWAIT
                 """;
 
         try (Connection conexao = dataSource.getConnection()) {
