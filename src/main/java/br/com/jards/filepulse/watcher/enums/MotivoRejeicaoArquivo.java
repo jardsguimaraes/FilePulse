@@ -3,6 +3,8 @@ package br.com.jards.filepulse.watcher.enums;
 public enum MotivoRejeicaoArquivo {
     FORMATO_INVALIDO,
     CABECALHO_INVALIDO,
+    METADADOS_INVALIDOS,
+    ERRO_LEITURA_ARQUIVO,
     ARQUIVO_INSTAVEL,
     DUPLICADO,
     ARQUIVO_ORFAO_PROCESSAMENTO,

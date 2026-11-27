@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 import br.com.jards.filepulse.batch.enums.TipoArquivoCsv;
+import br.com.jards.filepulse.batch.exception.CabecalhoCsvInvalidoException;
 import br.com.jards.filepulse.batch.model.MetadadosArquivoCsv;
 
 @Component
@@ -29,7 +30,7 @@ public class LeitorMetadadosArquivoCsv {
             String cabecalho = leitor.readLine();
 
             if (!CABECALHO_ESPERADO.equals(cabecalho)) {
-                throw new IllegalArgumentException("Cabeçalho do CSV inválido");
+                throw new CabecalhoCsvInvalidoException("Cabeçalho do CSV inválido");
             }
 
             if (!PADRAO_ID_CARGA.matcher(idCarga).matches()) {
