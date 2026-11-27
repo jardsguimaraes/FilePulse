@@ -147,7 +147,7 @@ public class JobService {
 
         if (!preparacaoRegistrada) {
             throw new IllegalStateException(
-                    "Não foi possível registrar a preparação da tentativa %d".formatted(idTentativa));
+                    "Não foi possível registrar a preparação da tentativa %s".formatted(idTentativa));
         }
 
         boolean reservado;
@@ -188,12 +188,13 @@ public class JobService {
         Path arquivoProcessamento = null;
 
         try {
-            arquivoProcessamento = movimentacaoArquivoService.moverParaProcessados(arquivoOriginal);
+            arquivoProcessamento = movimentacaoArquivoService.moverParaProcessamento(arquivoOriginal);
 
-            boolean caminhoAtualizado = processamentoArquivoRepository.atualizarCaminhoTentativaAtiva(
-                    idProcessamentoArquivo,
-                    idTentativa,
-                    caminhoOriginal.toString());
+            boolean caminhoAtualizado = processamentoArquivoRepository
+                    .atualizarCaminhoTentativaAtiva(
+                            idProcessamentoArquivo,
+                            idTentativa,
+                            arquivoProcessamento.toString());
 
             if (!caminhoAtualizado) {
                 throw new IllegalArgumentException("Não foi possível atualizar o caminho da tentativa ativa.");
@@ -274,8 +275,9 @@ public class JobService {
                 caminhoErro.toString(), "Falha ao preparar ou iniciar o Job: %s".formatted(causa.getMessage()));
 
         if (!cancelado) {
-            log.error("Não foi possível cancelar a reserva da tentativa {} "
-                    + "do processamento %d.".formatted(idTentativa), idProcessamentoArquivo);
+            log.error(
+        "Não foi possível cancelar a reserva da tentativa {} "
+                + "do processamento {}.", idTentativa, idProcessamentoArquivo);
         }
     }
 
@@ -288,25 +290,6 @@ public class JobService {
                 .addLong("logicalLoadId", idCargaLogica, false)
                 .addString("attemptId", idTentativa.toString(), false)
                 .toJobParameters();
-    }
-
-    private void devolverArquivoParaErro(Path arquivoProcessamento, Long idProcessamentoArquivo) {
-        if (arquivoProcessamento == null) {
-            return;
-        }
-
-        try {
-            var arquivoErro = movimentacaoArquivoService.moverParaErro(arquivoProcessamento);
-
-            log.warn("Restart do processamento {} não foi iniciado. Arquivo devolvido para erro: {}",
-                    idProcessamentoArquivo,
-                    arquivoErro);
-        } catch (RuntimeException excecaoReversao) {
-            log.error("Falha ao devolver arquivo para erro após falha no restart do processamento {}. Arquivo: {}",
-                    idProcessamentoArquivo,
-                    arquivoProcessamento,
-                    excecaoReversao);
-        }
     }
 
     private void validarAutorizacaoInstancia() {

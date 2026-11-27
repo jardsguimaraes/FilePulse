@@ -3,6 +3,8 @@ package br.com.jards.filepulse.integration;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -25,9 +28,12 @@ import br.com.jards.filepulse.batch.exception.TransicaoStatusInvalidaException;
 import br.com.jards.filepulse.batch.repository.CargaLogicaRepository;
 import br.com.jards.filepulse.batch.repository.ProcessamentoArquivoRepository;
 
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(classes = FilepulseApplication.class)
 @Testcontainers
 class ProcessamentoArquivoRepositoryIntegrationTest {
+
+        private static final UUID ID_INSTANCIA = UUID.randomUUID();
 
         @Container
         @ServiceConnection
@@ -45,8 +51,12 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
         @Autowired
         private PlatformTransactionManager transactionManager;
 
+        private final Map<Long, UUID> tentativas = new HashMap<>();
+
         @BeforeEach
         void limparDados() {
+                tentativas.clear();
+                jdbcTemplate.update("DELETE FROM file_processing_error");
                 jdbcTemplate.update("DELETE FROM customer");
                 jdbcTemplate.update("DELETE FROM file_processing");
                 jdbcTemplate.update("DELETE FROM logical_load");
@@ -63,12 +73,15 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
         }
 
         private Long criarProcessamento() {
-                return repository.criar(
+                UUID tentativa = UUID.randomUUID();
+                Long id = repository.criar(
                                 "dados.csv",
                                 "/files/entrada/dados.csv",
                                 novoHash(),
                                 criarCarga(),
-                                TipoArquivoCsv.ORIGINAL);
+                                TipoArquivoCsv.ORIGINAL, tentativa, ID_INSTANCIA);
+                tentativas.put(id, tentativa);
+                return id;
         }
 
         @Test
@@ -99,7 +112,7 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                                 "/files/entrada/original.csv",
                                 novoHash(),
                                 idCarga,
-                                TipoArquivoCsv.ORIGINAL);
+                                TipoArquivoCsv.ORIGINAL, UUID.randomUUID(), ID_INSTANCIA);
 
                 assertEquals(idCarga,
                                 repository.buscarIdCargaLogica(idProcessamento));
@@ -118,7 +131,7 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                                 "/files/entrada/complementar.csv",
                                 novoHash(),
                                 criarCarga(),
-                                TipoArquivoCsv.COMPLEMENTAR);
+                                TipoArquivoCsv.COMPLEMENTAR, UUID.randomUUID(), ID_INSTANCIA);
 
                 String tipo = jdbcTemplate.queryForObject(
                                 "SELECT file_type FROM file_processing WHERE id = ?",
@@ -133,12 +146,12 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                 String hash = novoHash();
 
                 repository.criar("a.csv", "/a.csv", hash,
-                                idCarga, TipoArquivoCsv.ORIGINAL);
+                                idCarga, TipoArquivoCsv.ORIGINAL, UUID.randomUUID(), ID_INSTANCIA);
 
                 assertThrows(DataIntegrityViolationException.class,
                                 () -> repository.criar(
                                                 "b.csv", "/b.csv", hash,
-                                                idCarga, TipoArquivoCsv.COMPLEMENTAR));
+                                                idCarga, TipoArquivoCsv.COMPLEMENTAR, UUID.randomUUID(), ID_INSTANCIA));
         }
 
         @Test
@@ -146,7 +159,7 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                 assertThrows(DataIntegrityViolationException.class,
                                 () -> repository.criar(
                                                 "dados.csv", "/dados.csv", novoHash(),
-                                                -999L, TipoArquivoCsv.ORIGINAL));
+                                                -999L, TipoArquivoCsv.ORIGINAL, UUID.randomUUID(), ID_INSTANCIA));
         }
 
         @Test
@@ -154,7 +167,7 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                 assertThrows(NullPointerException.class,
                                 () -> repository.criar(
                                                 "dados.csv", "/dados.csv", novoHash(),
-                                                null, TipoArquivoCsv.ORIGINAL));
+                                                null, TipoArquivoCsv.ORIGINAL, UUID.randomUUID(), ID_INSTANCIA));
         }
 
         @Test
@@ -162,7 +175,7 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                 assertThrows(NullPointerException.class,
                                 () -> repository.criar(
                                                 "dados.csv", "/dados.csv", novoHash(),
-                                                criarCarga(), null));
+                                                criarCarga(), null, UUID.randomUUID(), ID_INSTANCIA));
         }
 
         @Test
@@ -172,7 +185,7 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                 assertFalse(repository.existePorHash(hash));
 
                 repository.criar("dados.csv", "/dados.csv", hash,
-                                criarCarga(), TipoArquivoCsv.ORIGINAL);
+                                criarCarga(), TipoArquivoCsv.ORIGINAL, UUID.randomUUID(), ID_INSTANCIA);
 
                 assertTrue(repository.existePorHash(hash));
         }
@@ -200,7 +213,7 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                 Long id = criarProcessamento();
 
                 repository.finalizar(
-                                id,
+                                id, tentativas.get(id),
                                 StatusProcessamentoArquivo.COMPLETO,
                                 10L, 10L, 0L,
                                 null,
@@ -224,7 +237,7 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                 Long id = criarProcessamento();
 
                 repository.finalizar(
-                                id,
+                                id, tentativas.get(id),
                                 StatusProcessamentoArquivo.COMPLETO_COM_FALHAS,
                                 10L, 8L, 2L,
                                 "Dois registros ignorados",
@@ -260,15 +273,15 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                                 """, finalizado);
 
                 repository.finalizar(
-                                finalizado, StatusProcessamentoArquivo.COMPLETO,
+                                finalizado, tentativas.get(finalizado), StatusProcessamentoArquivo.COMPLETO,
                                 1L, 1L, 0L, null, "/processados/finalizado.csv");
 
                 var candidatos = repository.buscarCandidatosAbandonados(
                                 LocalDateTime.now().minusHours(1));
 
-                assertTrue(candidatos.stream().anyMatch(p -> p.id().equals(antigo)));
-                assertFalse(candidatos.stream().anyMatch(p -> p.id().equals(recente)));
-                assertFalse(candidatos.stream().anyMatch(p -> p.id().equals(finalizado)));
+                assertTrue(candidatos.stream().anyMatch(p -> p.idProcessamentoArquivo().equals(antigo)));
+                assertFalse(candidatos.stream().anyMatch(p -> p.idProcessamentoArquivo().equals(recente)));
+                assertFalse(candidatos.stream().anyMatch(p -> p.idProcessamentoArquivo().equals(finalizado)));
         }
 
         @Test
@@ -276,8 +289,7 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                 Long id = criarProcessamento();
 
                 assertTrue(repository.marcarComoAbandonado(
-                                id, "Processamento interrompido",
-                                "/files/erro/dados.csv"));
+                                id, tentativas.get(id), "Processamento interrompido"));
 
                 var resultado = repository.buscarPorId(id).orElseThrow();
 
@@ -285,30 +297,33 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                                 resultado.status());
                 assertEquals("Processamento interrompido",
                                 resultado.mensagemErro());
+                assertNull(resultado.caminhoFinalArquivo());
+                assertTrue(repository.atualizarCaminhoFinalArquivo(
+                                id, "/files/erro/dados.csv", StatusProcessamentoArquivo.ABANDONADO));
                 assertEquals("/files/erro/dados.csv",
-                                resultado.caminhoFinalArquivo());
+                                repository.buscarPorId(id).orElseThrow().caminhoFinalArquivo());
                 assertNotNull(resultado.finalizadoEm());
 
                 assertFalse(repository.marcarComoAbandonado(
-                                id, "Nova tentativa", "/outro.csv"));
+                                id, tentativas.get(id), "Nova tentativa"));
         }
 
         @Test
         void naoDeveAbandonarProcessamentoJaFinalizado() {
                 Long id = criarProcessamento();
 
-                repository.finalizar(id, StatusProcessamentoArquivo.COMPLETO,
+                repository.finalizar(id, tentativas.get(id), StatusProcessamentoArquivo.COMPLETO,
                                 1L, 1L, 0L, null, "/processados/dados.csv");
 
                 assertFalse(repository.marcarComoAbandonado(
-                                id, "Erro", "/erro/dados.csv"));
+                                id, tentativas.get(id), "Erro"));
         }
 
         @Test
         void deveAtualizarCaminhoFinalUmaUnicaVez() {
                 Long id = criarProcessamento();
 
-                repository.finalizar(id, StatusProcessamentoArquivo.FALHOU,
+                repository.finalizar(id, tentativas.get(id), StatusProcessamentoArquivo.FALHOU,
                                 0L, 0L, 0L, "Falha", null);
 
                 assertTrue(repository.atualizarCaminhoFinalArquivo(
@@ -337,7 +352,7 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
         void deveRetomarProcessamentoQueFalhou() {
                 Long id = criarProcessamento();
 
-                repository.finalizar(id, StatusProcessamentoArquivo.FALHOU,
+                repository.finalizar(id, tentativas.get(id), StatusProcessamentoArquivo.FALHOU,
                                 5L, 2L, 3L, "Erro anterior",
                                 "/files/erro/dados.csv");
 
@@ -372,12 +387,12 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                 Long concluido = criarProcessamento();
                 Long abandonado = criarProcessamento();
 
-                repository.finalizar(concluido,
+                repository.finalizar(concluido, tentativas.get(concluido),
                                 StatusProcessamentoArquivo.COMPLETO,
                                 1L, 1L, 0L, null, "/processados/dados.csv");
 
                 repository.marcarComoAbandonado(
-                                abandonado, "Interrompido", "/erro/dados.csv");
+                                abandonado, tentativas.get(abandonado), "Interrompido");
 
                 assertFalse(repository.marcarComoEmProcessamento(
                                 concluido, "/processamento/dados.csv"));
@@ -413,7 +428,7 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                                         repository.criar(
                                                         "rollback.csv", "/rollback.csv",
                                                         hash, criarCarga(),
-                                                        TipoArquivoCsv.ORIGINAL);
+                                                        TipoArquivoCsv.ORIGINAL, UUID.randomUUID(), ID_INSTANCIA);
 
                                         throw new IllegalStateException("Forçar rollback");
                                 }));
@@ -426,14 +441,14 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                 Long id = criarProcessamento();
 
                 repository.finalizar(
-                                id,
+                                id, tentativas.get(id),
                                 StatusProcessamentoArquivo.COMPLETO,
                                 100L, 100L, 0L,
                                 null,
                                 "/files/processados/dados.csv");
 
                 assertThrows(TransicaoStatusInvalidaException.class, () -> repository.finalizar(
-                                id,
+                                id, tentativas.get(id),
                                 StatusProcessamentoArquivo.FALHOU,
                                 100L, 50L, 50L,
                                 "Erro de execução atrasada",
@@ -454,7 +469,7 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
 
                 Long id = criarProcessamento();
 
-                UUID tentativaAntiga = UUID.randomUUID();
+                UUID tentativaAntiga = tentativas.get(id);
                 UUID tentativaAtual = UUID.randomUUID();
 
                 jdbcTemplate.update("""
@@ -502,22 +517,22 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
 
                 Long id = criarProcessamento();
 
-                repository.marcarComoAbandonado(
-                                id,
-                                "Processamento interrompido",
-                                "/files/erro/dados.csv");
+                assertTrue(repository.marcarComoAbandonado(
+                                id, tentativas.get(id), "Processamento interrompido"));
+                assertTrue(repository.atualizarCaminhoFinalArquivo(
+                                id, "/files/erro/dados.csv", StatusProcessamentoArquivo.ABANDONADO));
 
                 UUID primeiraTentativa = UUID.randomUUID();
                 UUID segundaTentativa = UUID.randomUUID();
 
                 assertTrue(repository.reservarTentativa(
                                 id,
-                                primeiraTentativa,
+                                primeiraTentativa, ID_INSTANCIA,
                                 "/files/processamento/dados.csv"));
 
                 assertFalse(repository.reservarTentativa(
                                 id,
-                                segundaTentativa,
+                                segundaTentativa, ID_INSTANCIA,
                                 "/files/processamento/dados.csv"));
 
                 UUID tentativaPersistida = jdbcTemplate.queryForObject(
@@ -538,7 +553,7 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                 Long id = criarProcessamento();
 
                 UUID tentativaAtual = UUID.randomUUID();
-                UUID tentativaAntiga = UUID.randomUUID();
+                UUID tentativaAntiga = tentativas.get(id);
 
                 jdbcTemplate.update(
                                 """
@@ -552,8 +567,7 @@ class ProcessamentoArquivoRepositoryIntegrationTest {
                 boolean atualizado = repository.marcarComoAbandonado(
                                 id,
                                 tentativaAntiga,
-                                "Processamento interrompido",
-                                "/files/erro/dados.csv");
+                                "Processamento interrompido");
 
                 assertFalse(atualizado);
 

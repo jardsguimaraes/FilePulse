@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -20,6 +21,7 @@ import br.com.jards.filepulse.batch.enums.StatusProcessamentoArquivo;
 import br.com.jards.filepulse.batch.enums.TipoArquivoCsv;
 import br.com.jards.filepulse.batch.repository.ProcessamentoArquivoRepository;
 
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest
 @Testcontainers
 @Transactional
@@ -210,7 +212,9 @@ class FileProcessingRepositoryIntegrationTest {
                 "/processamento/clientes-reconciliacao.csv",
                 UUID.randomUUID().toString(),
                 idCargaLogica,
-                TipoArquivoCsv.ORIGINAL);
+                TipoArquivoCsv.ORIGINAL,
+                UUID.randomUUID(),
+                UUID.randomUUID());
 
         jdbcTemplate.update("""
                 UPDATE file_processing
@@ -238,11 +242,13 @@ class FileProcessingRepositoryIntegrationTest {
         Long idCargaLogica = criarCargaLogicaTeste("CAIXA-20261112-000002");
 
         Long id = fileProcessingRepository.criar(
-                "clientes-status-divergente.csv",
-                "/processamento/clientes-status-divergente.csv",
-                java.util.UUID.randomUUID().toString(),
+                "clientes-reconciliacao.csv",
+                "/processamento/clientes-reconciliacao.csv",
+                UUID.randomUUID().toString(),
                 idCargaLogica,
-                TipoArquivoCsv.ORIGINAL);
+                TipoArquivoCsv.ORIGINAL,
+                UUID.randomUUID(),
+                UUID.randomUUID());
 
         boolean atualizado = fileProcessingRepository
                 .atualizarCaminhoFinalArquivo(

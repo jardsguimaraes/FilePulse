@@ -7,10 +7,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest
 @Testcontainers
 class PostgreSqlContainerTest {
@@ -32,11 +34,11 @@ class PostgreSqlContainerTest {
 
         Integer columnCount = jdbcTemplate.queryForObject(
                 """
-                    SELECT COUNT(*)
-                    FROM information_schema.columns
-                    WHERE table_schema = 'public'
-                        AND table_name = 'customer'
-                        AND column_name = 'file_processing_id'""",
+                        SELECT COUNT(*)
+                        FROM information_schema.columns
+                        WHERE table_schema = 'public'
+                            AND table_name = 'customer'
+                            AND column_name = 'file_processing_id'""",
                 Integer.class);
 
         assertEquals(1, columnCount);

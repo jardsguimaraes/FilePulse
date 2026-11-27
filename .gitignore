@@ -35,3 +35,6 @@ src/main/resources/META-INF
 
 ### Massa de dados ###
 /files
+
+# Logs temporários
+/verify.log

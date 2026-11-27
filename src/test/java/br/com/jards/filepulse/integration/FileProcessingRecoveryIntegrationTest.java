@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -22,6 +23,7 @@ import br.com.jards.filepulse.batch.repository.ProcessamentoArquivoRepository;
 import br.com.jards.filepulse.batch.service.RecuperacaoProcessamentoArquivoService;
 import br.com.jards.filepulse.watcher.config.ArmazenamentoArquivoProperties;
 
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest
 @Testcontainers
 class FileProcessingRecoveryIntegrationTest {
@@ -76,12 +78,17 @@ class FileProcessingRecoveryIntegrationTest {
 
                         idCargaLogica = criarCargaLogicaTeste(status);
 
+                        UUID idTentativa = UUID.randomUUID();
+                        UUID idInstancia = UUID.randomUUID();
+
                         idProcessamentoArquivo = repository.criar(
                                         arquivo.getFileName().toString(),
                                         arquivo.toString(),
                                         UUID.randomUUID().toString(),
                                         idCargaLogica,
-                                        TipoArquivoCsv.ORIGINAL);
+                                        TipoArquivoCsv.ORIGINAL,
+                                        idTentativa,
+                                        idInstancia);
 
                         jdbcTemplate.update("""
                                         UPDATE file_processing

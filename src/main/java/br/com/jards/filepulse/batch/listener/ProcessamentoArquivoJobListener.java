@@ -92,24 +92,13 @@ public class ProcessamentoArquivoJobListener implements JobExecutionListener {
                                 return;
                         }
 
-                        if (!processamentoArquivoRepository.tentativaEstaAtiva(id, idTentativa)) {
-                                log.warn("Finalização ignorada. A tentativa {} não está mais ativa para o processamento {}",
-                                                idTentativa,
-                                                id);
-                                return;
-                        }
+                        var quantidadeGravada = processamentoArquivoRepository
+                                        .contarRegistrosGravados(id);
 
-                        var etapas = execucaoJob.getStepExecutions();
+                        var quantidadeIgnorada = processamentoErroRepository
+                                        .contarPorProcessamento(id);
 
-                        var quantidadeLida = etapas.stream()
-                                        .mapToLong(step -> step.getReadCount())
-                                        .sum();
-
-                        var quantidadeGravada = etapas.stream()
-                                        .mapToLong(step -> step.getWriteCount())
-                                        .sum();
-
-                        var quantidadeIgnorada = processamentoErroRepository.contarPorProcessamento(id);
+                        var quantidadeLida = quantidadeGravada + quantidadeIgnorada;
 
                         StatusProcessamentoArquivo status;
 

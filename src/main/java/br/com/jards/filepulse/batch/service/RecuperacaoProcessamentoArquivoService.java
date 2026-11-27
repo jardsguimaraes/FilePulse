@@ -213,7 +213,7 @@ public class RecuperacaoProcessamentoArquivoService {
                     continue;
                 }
 
-                if (validarIntegridadeArquivo(arquivo, idProcessamentoArquivo)) {
+                if (!validarIntegridadeArquivo(arquivo, idProcessamentoArquivo)) {
                     log.error(
                             "Recuperação interrompida por divergência de integridade. Processamento: {}, tentativa: {}",
                             idProcessamentoArquivo,
@@ -392,7 +392,7 @@ public class RecuperacaoProcessamentoArquivoService {
     }
 
     private String processamentoArquivoJobNome() {
-        return "processarArquivoJob";
+        return "fileProcessingJob";
     }
 
     private JobExecution buscarExecucaoTentativa(Long idProcessamentoArquivo, UUID idTentativa) {

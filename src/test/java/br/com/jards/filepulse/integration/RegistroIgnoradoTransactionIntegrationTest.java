@@ -2,19 +2,25 @@ package br.com.jards.filepulse.integration;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
 import br.com.jards.filepulse.batch.repository.ProcessamentoErroRepository;
 
 @SpringBootTest
+@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class RegistroIgnoradoTransactionIntegrationTest {
 
     @Autowired
@@ -46,23 +52,25 @@ class RegistroIgnoradoTransactionIntegrationTest {
                 Long.class,
                 "teste-rollback.csv",
                 "/tmp/teste-rollback.csv",
-                java.util.UUID.randomUUID().toString(),
+                UUID.randomUUID().toString(),
                 "PROCESSANDO");
 
         TransactionTemplate transacao = new TransactionTemplate(transactionManager);
 
-        assertThrows(RuntimeException.class, () -> transacao.executeWithoutResult(status -> {
+        assertThrows(RuntimeException.class,
+                () -> transacao.executeWithoutResult(status -> {
 
-            processamentoErroRepository.registrar(
-                    idProcessamento,
-                    4L,
-                    "PROCESSAMENTO",
-                    "RegistroInvalidoException",
-                    "CPF inválido",
-                    null);
+                    processamentoErroRepository.registrar(
+                            idProcessamento,
+                            4L,
+                            "PROCESSAMENTO",
+                            "RegistroInvalidoException",
+                            "CPF inválido",
+                            null);
 
-            throw new RuntimeException("Falha técnica simulada");
-        }));
+                    throw new RuntimeException(
+                            "Falha técnica simulada");
+                }));
 
         Integer quantidadeErros = jdbcTemplate.queryForObject(
                 """
@@ -75,5 +83,4 @@ class RegistroIgnoradoTransactionIntegrationTest {
 
         assertEquals(0, quantidadeErros);
     }
-
 }

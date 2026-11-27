@@ -4,6 +4,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -24,8 +25,10 @@ public class MonitoramentoInstanciaService {
             EstadoAutorizacaoInstancia.NAO_REGISTRADA);
 
     private volatile boolean registrada = false;
+    private volatile boolean encerrando = false;
 
-    public MonitoramentoInstanciaService(IdentidadeInstanciaService identidadeInstanciaService,
+    public MonitoramentoInstanciaService(
+            IdentidadeInstanciaService identidadeInstanciaService,
             InstanciaFilePulseRepository instanciaRepository) {
 
         this.identidadeInstanciaService = identidadeInstanciaService;
@@ -33,23 +36,28 @@ public class MonitoramentoInstanciaService {
     }
 
     @EventListener(ApplicationReadyEvent.class)
-    public void iniciarMonitoramento() {
+    public synchronized void iniciarMonitoramento() {
+
+        if (registrada || encerrando) {
+            return;
+        }
 
         UUID idInstancia = identidadeInstanciaService.obterIdInstancia();
 
         instanciaRepository.registrarInstancia(idInstancia);
 
-        estadoAutorizacao.set(EstadoAutorizacaoInstancia.AUTORIZADA);
-
         registrada = true;
+
+        estadoAutorizacao.set(
+                EstadoAutorizacaoInstancia.AUTORIZADA);
 
         log.info("Instância FilePulse registrada: {}", idInstancia);
     }
 
     @Scheduled(fixedDelay = 10000)
-    public void atualizarHeartbeat() {
+    public synchronized void atualizarHeartbeat() {
 
-        if (!registrada) {
+        if (!registrada || encerrando || !instanciaAutorizada()) {
             return;
         }
 
@@ -61,23 +69,44 @@ public class MonitoramentoInstanciaService {
 
             if (!atualizado) {
 
-                estadoAutorizacao.set(EstadoAutorizacaoInstancia.AUTORIZACAO_PERDIDA);
+                estadoAutorizacao.set(
+                        EstadoAutorizacaoInstancia.AUTORIZACAO_PERDIDA);
 
-                log.error("Autorização da instância perdida. Instância: {}", idInstancia);
+                log.error(
+                        "Autorização da instância perdida. Instância: {}",
+                        idInstancia);
             }
 
         } catch (RuntimeException e) {
-            estadoAutorizacao.set(EstadoAutorizacaoInstancia.AUTORIZACAO_PERDIDA);
-            log.error("Falha ao atualizar heartbeat da instância {}", idInstancia, e);
+
+            estadoAutorizacao.set(
+                    EstadoAutorizacaoInstancia.AUTORIZACAO_PERDIDA);
+
+            log.error(
+                    "Falha ao atualizar heartbeat da instância {}",
+                    idInstancia, e);
         }
     }
 
+    @EventListener(ContextClosedEvent.class)
+    public void iniciarEncerramento() {
+
+        encerrando = true;
+
+        estadoAutorizacao.set(
+                EstadoAutorizacaoInstancia.AUTORIZACAO_PERDIDA);
+    }
+
     @PreDestroy
-    public void encerrarMonitoramento() {
+    public synchronized void encerrarMonitoramento() {
+
+        iniciarEncerramento();
 
         if (!registrada) {
             return;
         }
+
+        registrada = false;
 
         UUID idInstancia = identidadeInstanciaService.obterIdInstancia();
 
@@ -86,18 +115,29 @@ public class MonitoramentoInstanciaService {
             boolean encerrada = instanciaRepository.registrarEncerramento(idInstancia);
 
             if (encerrada) {
-                log.info("Encerramento da instância registrado: {}", idInstancia);
+
+                log.info(
+                        "Encerramento da instância registrado: {}",
+                        idInstancia);
+
+            } else {
+
+                log.warn(
+                        "Encerramento da instância não registrado: {}",
+                        idInstancia);
             }
 
         } catch (RuntimeException e) {
 
-            log.error("Não foi possível registrar o encerramento da instância {}", idInstancia, e);
+            log.error(
+                    "Não foi possível registrar o encerramento da instância {}",
+                    idInstancia, e);
         }
     }
 
     public boolean instanciaAutorizada() {
 
-        return estadoAutorizacao.get() == EstadoAutorizacaoInstancia.AUTORIZADA;
+        return !encerrando
+                && estadoAutorizacao.get() == EstadoAutorizacaoInstancia.AUTORIZADA;
     }
-
 }

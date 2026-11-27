@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,7 @@ import br.com.jards.filepulse.watcher.config.ArmazenamentoArquivoProperties;
 class CargaLogicaServiceTest {
 
         private static final String ID_CARGA = "CAIXA-20261110-000001";
+        private static final UUID ID_INSTANCIA = UUID.fromString("11111111-1111-1111-1111-111111111111");
 
         private static final long TOTAL_REGISTROS = 100000L;
 
@@ -29,18 +31,22 @@ class CargaLogicaServiceTest {
         private ArmazenamentoArquivoProperties armazenamentoArquivoProperties;
         private CargaLogicaService service;
 
+        private IdentidadeInstanciaService identidadeInstanciaService;
+
         @BeforeEach
         void configurar() {
                 repository = mock(CargaLogicaRepository.class);
-
                 armazenamentoArquivoProperties = mock(ArmazenamentoArquivoProperties.class);
-
                 processamentoArquivoRepository = mock(ProcessamentoArquivoRepository.class);
+                identidadeInstanciaService = mock(IdentidadeInstanciaService.class);
+                when(identidadeInstanciaService.obterIdInstancia())
+                                .thenReturn(ID_INSTANCIA);
 
                 service = new CargaLogicaService(
                                 repository,
                                 armazenamentoArquivoProperties,
-                                processamentoArquivoRepository);
+                                processamentoArquivoRepository,
+                                identidadeInstanciaService);
         }
 
         @Test
@@ -161,7 +167,9 @@ class CargaLogicaServiceTest {
                                 anyString(),
                                 anyString(),
                                 anyLong(),
-                                any(TipoArquivoCsv.class)))
+                                any(TipoArquivoCsv.class),
+                                any(UUID.class),
+                                any(UUID.class)))
                                 .thenReturn(20L);
 
                 var resultado = service.prepararCargaEReservarProcessamento(
@@ -171,35 +179,21 @@ class CargaLogicaServiceTest {
 
                 var ordem = inOrder(repository, processamentoArquivoRepository);
 
-                ordem.verify(repository).bloquearCarga(cargaExistente.id());
+                ordem.verify(repository)
+                                .bloquearCarga(cargaExistente.id());
 
                 ordem.verify(processamentoArquivoRepository).criar(
-                                arquivo.getFileName().toString(),
-                                arquivo.toString(),
-                                hashArquivo,
-                                cargaExistente.id(),
-                                TipoArquivoCsv.COMPLEMENTAR);
+                                eq(arquivo.getFileName().toString()),
+                                eq(arquivo.toString()),
+                                eq(hashArquivo),
+                                eq(cargaExistente.id()),
+                                eq(TipoArquivoCsv.COMPLEMENTAR),
+                                eq(resultado.idTentativa()),
+                                eq(ID_INSTANCIA));
 
                 assertEquals(20L, resultado.idProcessamentoArquivo());
                 assertEquals(cargaExistente.id(), resultado.idCargaLogica());
-        }
-
-        private MetadadosArquivoCsv metadados(
-                        TipoArquivoCsv tipoArquivo) {
-
-                return new MetadadosArquivoCsv(
-                                ID_CARGA,
-                                tipoArquivo,
-                                TOTAL_REGISTROS);
-        }
-
-        private CargaLogica carga(StatusCargaLogica status) {
-
-                return new CargaLogica(
-                                10L,
-                                ID_CARGA,
-                                TOTAL_REGISTROS,
-                                status);
+                assertNotNull(resultado.idTentativa());
         }
 
         @Test
@@ -217,6 +211,7 @@ class CargaLogicaServiceTest {
 
         @Test
         void deveCriarCargaOriginalEReservarProcessamento() {
+
                 var arquivo = Path.of("original.csv");
                 var cargaCriada = carga(StatusCargaLogica.INCOMPLETA);
 
@@ -227,8 +222,13 @@ class CargaLogicaServiceTest {
                                 .thenReturn(cargaCriada);
 
                 when(processamentoArquivoRepository.criar(
-                                anyString(), anyString(), anyString(),
-                                anyLong(), any(TipoArquivoCsv.class)))
+                                anyString(),
+                                anyString(),
+                                anyString(),
+                                anyLong(),
+                                any(TipoArquivoCsv.class),
+                                any(UUID.class),
+                                any(UUID.class)))
                                 .thenReturn(20L);
 
                 var resultado = service.prepararCargaEReservarProcessamento(
@@ -238,17 +238,21 @@ class CargaLogicaServiceTest {
 
                 var ordem = inOrder(repository, processamentoArquivoRepository);
 
-                ordem.verify(repository).criar(ID_CARGA, TOTAL_REGISTROS);
+                ordem.verify(repository)
+                                .criar(ID_CARGA, TOTAL_REGISTROS);
 
                 ordem.verify(processamentoArquivoRepository).criar(
-                                "original.csv",
-                                arquivo.toString(),
-                                "hash-original",
-                                10L,
-                                TipoArquivoCsv.ORIGINAL);
+                                eq("original.csv"),
+                                eq(arquivo.toString()),
+                                eq("hash-original"),
+                                eq(10L),
+                                eq(TipoArquivoCsv.ORIGINAL),
+                                eq(resultado.idTentativa()),
+                                eq(ID_INSTANCIA));
 
                 assertEquals(20L, resultado.idProcessamentoArquivo());
                 assertEquals(10L, resultado.idCargaLogica());
+                assertNotNull(resultado.idTentativa());
         }
 
         @Test
@@ -367,4 +371,20 @@ class CargaLogicaServiceTest {
 
                 verifyNoInteractions(repository, processamentoArquivoRepository);
         }
+
+        private CargaLogica carga(StatusCargaLogica status) {
+                return new CargaLogica(
+                                10L,
+                                ID_CARGA,
+                                TOTAL_REGISTROS,
+                                status);
+        }
+
+        private MetadadosArquivoCsv metadados(TipoArquivoCsv tipoArquivo) {
+                return new MetadadosArquivoCsv(
+                                ID_CARGA,
+                                tipoArquivo,
+                                TOTAL_REGISTROS);
+        }
+
 }

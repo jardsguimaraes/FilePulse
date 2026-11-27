@@ -519,4 +519,26 @@ public class ProcessamentoArquivoRepository {
                 StatusProcessamentoArquivo.PROCESSANDO.name()).isEmpty();
     }
 
+    public long contarRegistrosGravados(Long idProcessamentoArquivo) {
+
+        Objects.requireNonNull(
+                idProcessamentoArquivo,
+                "O ID do processamento é obrigatório");
+
+        String sql = """
+                SELECT COUNT(*)
+                FROM customer
+                WHERE file_processing_id = ?
+                """;
+
+        Long quantidade = jdbcTemplate.queryForObject(
+                sql,
+                Long.class,
+                idProcessamentoArquivo);
+
+        return Objects.requireNonNull(
+                quantidade,
+                "A consulta de contagem não retornou um valor");
+    }
+
 }

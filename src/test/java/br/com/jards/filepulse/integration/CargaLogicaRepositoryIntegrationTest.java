@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -24,6 +25,7 @@ import br.com.jards.filepulse.FilepulseApplication;
 import br.com.jards.filepulse.batch.enums.StatusCargaLogica;
 import br.com.jards.filepulse.batch.repository.CargaLogicaRepository;
 
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(classes = FilepulseApplication.class)
 @Testcontainers
 class CargaLogicaRepositoryIntegrationTest {
