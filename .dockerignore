@@ -1,0 +1,17 @@
+.git
+.gitattributes
+.gitignore
+
+.vscode
+.idea
+
+target/
+files/
+
+*.log
+
+.env
+.env.*
+
+README.md
+HELP.md

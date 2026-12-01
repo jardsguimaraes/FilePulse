@@ -38,3 +38,8 @@ src/main/resources/META-INF
 
 # Logs temporários
 /verify.log
+
+# Environment variables
+.env
+.env.*
+!.env.example
