@@ -57,9 +57,10 @@ foram incorporados à arquitetura.
 
 O escopo funcional do MVP encontra-se congelado (*feature freeze*).
 
-A etapa atual está concentrada na validação dos comportamentos
-críticos, execução de benchmarks, preparação do ambiente de execução
-e publicação da primeira versão do projeto.
+A validação dos comportamentos críticos, os benchmarks representativos
+e a containerização foram realizados. A etapa atual está concentrada
+na revisão das configurações, consolidação da documentação, verificação
+final dos testes e publicação da primeira versão do projeto.
 
 ### Implementado
 
@@ -98,17 +99,22 @@ e publicação da primeira versão do projeto.
 - controle de autorização operacional;
 - operações compensatórias durante falhas de preparação do restart;
 - testes unitários;
-- infraestrutura de testes de integração com Testcontainers.
+- infraestrutura de testes de integração com Testcontainers;
+- conciliação automática da carga lógica validada por teste de regressão;
+- validação integrada de concorrência e reinício;
+- benchmarks com até 1.000.000 de registros;
+- containerização com Docker e build multi-stage;
+- execução com usuário não privilegiado;
+- ambiente reproduzível com Docker Compose;
+- configuração de credenciais por variáveis de ambiente;
+- volumes persistentes para PostgreSQL e arquivos;
+- validação funcional e de persistência após recriação dos containers.
 
 ### Em finalização
 
-- validação integrada dos cenários críticos de conciliação;
-- validação integrada das reservas de reinício;
-- revisão dos cenários críticos de concorrência;
-- execução da suíte completa de testes;
-- benchmarks com massas representativas de dados;
+- execução final da suíte completa de testes;
+- documentação dos benchmarks realizados;
 - revisão da estratégia de gerenciamento do schema;
-- Docker Compose para execução reproduzível;
 - consolidação da documentação;
 - publicação da release do MVP.
 
@@ -146,7 +152,8 @@ do MVP:
 | JUnit / Mockito | Testes unitários | ✅ |
 | Testcontainers | Testes de integração | ✅ |
 | Spring Boot Actuator | Dependência presente | ✅ |
-| Docker Compose | Distribuição da aplicação | 🚧 |
+| Docker | Containerização da aplicação | ✅ |
+| Docker Compose | Ambiente de execução reproduzível | ✅ |
 
 O projeto também possui dependências de Spring Web e Spring Data JPA,
 mas o Writer de ingestão utiliza JDBC Batch.
@@ -434,8 +441,9 @@ do estado.
 Uma carga concluída não pode receber novos arquivos complementares
 nem permitir novas reservas de reinício.
 
-A validação integrada do ciclo completo de conciliação faz parte
-da etapa final do MVP.
+O ciclo completo de conciliação foi validado com arquivo ORIGINAL,
+arquivo COMPLEMENTAR e conclusão automática da carga, incluindo
+teste de regressão com PostgreSQL.
 
 ------------------------------------------------------------------------
 
@@ -760,8 +768,8 @@ COMMIT / ROLLBACK
 O bloqueio permite serializar operações críticas sobre uma mesma
 carga lógica.
 
-A validação integrada dos cenários concorrentes essenciais faz
-parte da finalização do MVP.
+Os cenários concorrentes essenciais de reserva, conciliação e
+reinício foram validados por testes de integração.
 
 ------------------------------------------------------------------------
 
@@ -1187,6 +1195,9 @@ recuperáveis, sem assumir atomicidade entre recursos independentes.
 | Heartbeat | Monitorar autorização operacional |
 | Compensação | Tratar falhas entre recursos independentes |
 | Processamento parcial controlado | Preservar o modelo transacional por chunks |
+| Docker multi-stage | Separar build e runtime |
+| Usuário não privilegiado | Reduzir privilégios da aplicação |
+| Volumes nomeados | Preservar dados e arquivos após recriação |
 
 ------------------------------------------------------------------------
 
@@ -1250,7 +1261,9 @@ a conclusão do MVP.
 O File Pulse foi projetado para processar arquivos de grande
 volume utilizando leitura incremental e processamento em chunks.
 
-A capacidade efetiva será avaliada por meio de benchmarks.
+Foram executados benchmarks locais com 10.000, 100.000 e
+1.000.000 de registros. A consolidação dos resultados e das
+características do ambiente permanece na etapa final do MVP.
 
 ### Volumes de referência
 
@@ -1366,8 +1379,185 @@ A ingestão é iniciada pelo fluxo de monitoramento de arquivos.
 6. Consultar os registros no PostgreSQL
 ```
 
-A disponibilização de um ambiente reproduzível com Docker Compose
-faz parte da etapa de finalização do MVP.
+------------------------------------------------------------------------
+
+## 🐳 Execução com Docker Compose
+
+O File Pulse disponibiliza um ambiente reproduzível com Docker Compose,
+sem necessidade de instalar Java, Maven ou PostgreSQL no host.
+
+### Pré-requisitos
+
+- Docker;
+- Docker Compose.
+
+### Clonar o repositório e configurar o ambiente
+
+```bash
+git clone https://github.com/jardsguimaraes/FilePulse.git
+cd FilePulse
+cp .env.example .env
+```
+
+Edite o arquivo `.env` antes de iniciar os containers:
+
+```dotenv
+POSTGRES_USERNAME=filepulse
+POSTGRES_PASSWORD=change_me
+```
+
+Substitua a senha de exemplo por uma senha própria. O usuário também
+pode ser personalizado. O arquivo `.env` não é versionado; somente
+`.env.example` é disponibilizado como modelo.
+
+Variáveis previamente exportadas no terminal podem ter precedência
+sobre os valores do `.env`. As credenciais do PostgreSQL são utilizadas
+na inicialização de um volume de dados vazio; alterar o `.env` depois
+não altera automaticamente os usuários e senhas de um banco existente.
+
+### Inicializar o ambiente
+
+```bash
+docker compose up -d --build
+```
+
+O Compose aguarda o PostgreSQL ficar saudável antes de iniciar a
+aplicação. O Flyway aplica as migrations necessárias durante o startup.
+
+```bash
+docker compose ps
+curl http://localhost:8081/actuator/health
+```
+
+Aguarde a inicialização da aplicação antes de consultar o Actuator.
+Resultado esperado:
+
+```json
+{"status":"UP"}
+```
+
+### Arquitetura do ambiente
+
+```text
+Docker Compose
+    │
+    ├── File Pulse (localhost:8081 → 8080)
+    │     ├── Java 25 / Spring Boot / Spring Batch
+    │     └── filepulse-files → /app/files
+    │
+    └── PostgreSQL 16 (rede interna)
+          └── postgres-data → /var/lib/postgresql/data
+```
+
+A imagem utiliza build multi-stage e executa a aplicação com usuário
+não privilegiado. A porta do PostgreSQL não é publicada no host.
+Os volumes nomeados preservam os dados e os arquivos independentemente
+do ciclo de vida dos containers.
+
+### Processar um arquivo CSV
+
+Crie um arquivo de exemplo na raiz do repositório:
+
+```bash
+cat > clientes.csv <<'CSV'
+idCarga|CAIXA-20261201-888001
+tipoArquivo|ORIGINAL
+totalRegistros|3
+id_registro|nome|cpf|agencia|conta|valor|mes_referencia
+REG-000001|Cliente Docker A|52998224725|0001|000001|100.00|11/26
+REG-000002|Cliente Docker B|11144477735|0001|000002|200.00|11/26
+REG-000003|Cliente Docker C|12345678909|0001|000003|300.00|11/26
+CSV
+```
+
+Utilize um `idCarga` ainda não cadastrado para cada nova carga ORIGINAL.
+Com a aplicação inicializada, copie o arquivo para o container:
+
+```bash
+docker compose cp clientes.csv filepulse:/tmp/clientes.csv
+docker compose exec filepulse sh -c '
+cp /tmp/clientes.csv /app/files/clientes.csv &&
+mv /app/files/clientes.csv /app/files/entrada/
+'
+```
+
+A cópia é concluída fora do diretório monitorado antes da movimentação
+para `/entrada`. Os arquivos são armazenados no volume do container,
+não no diretório `./files` do host.
+
+### Acompanhar o processamento
+
+```bash
+docker compose logs -f filepulse
+```
+
+Utilize `Ctrl+C` para sair do acompanhamento sem parar os containers.
+
+```bash
+docker compose exec filepulse ls -lh /app/files/processados/
+```
+
+### Consultar o PostgreSQL
+
+Para abrir o terminal interativo do banco:
+
+```bash
+docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+Para verificar a carga do exemplo diretamente pelo terminal:
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT
+    l.id,
+    l.load_identifier,
+    l.expected_records,
+    COUNT(c.logical_load_id) AS registros_persistidos,
+    l.expected_records - COUNT(c.logical_load_id) AS pendentes,
+    l.status
+FROM logical_load l
+LEFT JOIN customer c ON c.logical_load_id = l.id
+WHERE l.load_identifier = 'CAIXA-20261201-888001'
+GROUP BY l.id;
+SQL
+```
+
+Resultado esperado em um ambiente novo: três registros esperados,
+três persistidos, zero pendências e status `CONCLUIDA`.
+A opção `-T` desabilita a alocação de TTY para a consulta via heredoc.
+
+### Encerrar e recriar o ambiente
+
+```bash
+docker compose down
+docker compose up -d
+```
+
+Os volumes persistentes são preservados.
+
+**Atenção:** `docker compose down -v` remove os volumes e os dados
+armazenados. Não utilize essa opção para uma reinicialização normal.
+
+### Validação da containerização
+
+O ambiente foi validado em 01/12/2026, com PostgreSQL 16.13,
+Java 25.0.5.1 e Spring Boot 3.5.16.
+
+| Indicador | Resultado |
+| --- | --- |
+| Inicialização em banco vazio | 13 migrations aplicadas |
+| Actuator | UP |
+| Permissões de escrita | Cinco diretórios validados |
+| Registros esperados / persistidos | 3 / 3 |
+| Registros pendentes | 0 |
+| Carga lógica | CONCLUIDA |
+| Arquivo processado | 319 bytes |
+| Recriação dos containers | Dados e arquivo preservados |
+| Flyway após recriação | Schema V13, sem novas migrations |
+
+A validação comprova o fluxo funcional e a persistência nesse ambiente,
+mas não representa certificação de prontidão para produção.
 
 ------------------------------------------------------------------------
 
@@ -1427,22 +1617,22 @@ faz parte da etapa de finalização do MVP.
 - [x] Testcontainers com PostgreSQL
 - [x] Cenários de rollback e restart documentados
 - [ ] Revisar cobertura dos cenários críticos
-- [ ] Validar ciclo ORIGINAL / COMPLEMENTAR / CONCLUIDA
-- [ ] Validar reservas concorrentes e integridade do reinício
+- [x] Validar ciclo ORIGINAL / COMPLEMENTAR / CONCLUIDA
+- [x] Validar reservas concorrentes e integridade do reinício
 - [ ] Executar a suíte completa de testes
 
 ### Performance
 
-- [ ] Executar benchmark representativo
-- [ ] Registrar tempo de processamento
-- [ ] Registrar throughput
+- [x] Executar benchmark representativo
+- [x] Registrar tempo de processamento
+- [x] Registrar throughput
 - [ ] Documentar ambiente e resultados
 
 ### Infraestrutura e entrega
 
 - [ ] Revisar `ddl-auto` para uso consistente do Flyway
-- [ ] Docker Compose para execução reproduzível
-- [ ] Consolidar instruções de execução
+- [x] Docker Compose para execução reproduzível
+- [x] Consolidar instruções de execução
 - [ ] Atualizar documentação com resultados finais
 - [ ] Publicar release do MVP
 
@@ -1556,6 +1746,9 @@ Operações compensatórias
 JUnit
 Mockito
 Testcontainers
+Docker
+Docker Compose
+Volumes persistentes
 ```
 
 ------------------------------------------------------------------------
