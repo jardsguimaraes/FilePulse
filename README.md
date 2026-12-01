@@ -1,3 +1,4 @@
+
 # File Pulse
 
 Plataforma backend para ingestão e processamento assíncrono de arquivos
@@ -9,6 +10,10 @@ integridade, controla idempotência por conteúdo, processa registros em
 chunks, persiste dados no PostgreSQL e mantém rastreabilidade do ciclo
 de vida dos arquivos.
 
+A arquitetura contempla controle transacional, concorrência, recuperação
+após interrupções, reinício de processamentos, conciliação de cargas
+lógicas e monitoramento de instâncias da aplicação.
+
 ------------------------------------------------------------------------
 
 ## 🎯 Objetivo
@@ -17,20 +22,44 @@ O objetivo do **File Pulse** é explorar decisões de engenharia aplicadas
 ao processamento confiável de arquivos CSV com grande volume de
 registros, sem carregar o arquivo inteiro em memória.
 
-O projeto trabalha conceitos como processamento em lote, chunk-oriented
-processing, idempotência, concorrência, tolerância a falhas,
-rastreabilidade, reconciliação de estado após interrupções,
-versionamento de schema e processamento parcial controlado.
+O projeto trabalha conceitos como:
+
+- processamento em lote;
+- chunk-oriented processing;
+- idempotência;
+- concorrência;
+- controle transacional;
+- tolerância a falhas;
+- rastreabilidade;
+- reconciliação de estado após interrupções;
+- versionamento de schema;
+- processamento parcial controlado;
+- restart de processamentos;
+- conciliação de cargas lógicas;
+- identificação e monitoramento de instâncias.
+
+O projeto possui finalidade educacional e demonstrativa, com foco na
+aplicação de práticas de engenharia backend em cenários próximos aos
+encontrados em sistemas corporativos.
 
 ------------------------------------------------------------------------
 
 ## 📌 Status atual
 
-🚧 **Em desenvolvimento**
+🚧 **MVP em fase de finalização**
 
-O núcleo de ingestão e processamento local está funcional. A estrutura
-de cargas lógicas foi incorporada, mas a conclusão automática da carga
-ainda é uma evolução pendente.
+O núcleo de ingestão, processamento, persistência, recuperação e
+reinício está implementado.
+
+A implementação da conciliação de cargas lógicas, o controle de
+tentativas de processamento e o monitoramento de instâncias também
+foram incorporados à arquitetura.
+
+O escopo funcional do MVP encontra-se congelado (*feature freeze*).
+
+A etapa atual está concentrada na validação dos comportamentos
+críticos, execução de benchmarks, preparação do ambiente de execução
+e publicação da primeira versão do projeto.
 
 ### Implementado
 
@@ -40,41 +69,64 @@ ainda é uma evolução pendente.
 - movimentação entre diretórios de estado;
 - proteção contra colisão de nomes;
 - SHA-256 do arquivo completo e idempotência por conteúdo;
-- proteção concorrente com restrição `UNIQUE` no PostgreSQL;
+- proteção concorrente com restrições `UNIQUE` no PostgreSQL;
 - Spring Batch com Reader, Processor e Writer;
 - processamento transacional por chunks;
-- skip de registros inválidos e auditoria dos registros ignorados;
+- skip de registros inválidos;
+- auditoria dos registros ignorados;
 - `JdbcBatchItemWriter`;
 - PostgreSQL e Flyway;
-- rastreabilidade `customer -> file_processing`;
+- rastreabilidade entre registros, arquivos e cargas lógicas;
 - controle do ciclo de vida em `file_processing`;
 - auditoria de rejeições em `file_rejection`;
-- `final_file_path`;
-- restart de processamentos com falha, preservando chunks confirmados;
+- rastreabilidade do caminho físico final;
+- restart de processamentos com falha;
+- preservação de chunks confirmados;
 - recuperação de processamentos abandonados;
-- detecção de arquivos órfãos em `/processamento`;
-- reconciliação entre estado persistido e filesystem no startup;
-- tabela `logical_load` e associação de arquivos e registros à carga;
-- suporte inicial a arquivos `ORIGINAL` e `COMPLEMENTAR`;
-- identificação de registros por `id_registro` e unicidade por carga;
-- testes automatizados e de integração com Testcontainers.
+- detecção de arquivos órfãos;
+- reconciliação entre estado persistido e filesystem;
+- suporte a arquivos `ORIGINAL` e `COMPLEMENTAR`;
+- identificação de registros por `id_registro`;
+- unicidade de registros por carga lógica;
+- implementação da conciliação de cargas lógicas;
+- bloqueio pessimista de cargas lógicas;
+- controle de reservas de processamento;
+- identificação de tentativas de execução;
+- validação da integridade do reinício;
+- identificação de instâncias por UUID;
+- monitoramento de instâncias por heartbeat;
+- controle de autorização operacional;
+- operações compensatórias durante falhas de preparação do restart;
+- testes unitários;
+- infraestrutura de testes de integração com Testcontainers.
 
-### Em evolução
+### Em finalização
 
-- conclusão automática da carga lógica após conciliação dos registros;
-- política de tratamento de duplicidades entre arquivos complementares;
-- testes ponta a ponta do ciclo ORIGINAL → COMPLEMENTAR → CONCLUIDA;
-- benchmarks com grandes massas de dados.
+- validação integrada dos cenários críticos de conciliação;
+- validação integrada das reservas de reinício;
+- revisão dos cenários críticos de concorrência;
+- execução da suíte completa de testes;
+- benchmarks com massas representativas de dados;
+- revisão da estratégia de gerenciamento do schema;
+- Docker Compose para execução reproduzível;
+- consolidação da documentação;
+- publicação da release do MVP.
 
-### Arquitetura planejada
+### Evoluções futuras
 
-- API REST e Spring WebFlux;
+As funcionalidades abaixo não fazem parte do escopo de conclusão
+do MVP:
+
+- API REST de acompanhamento;
+- Spring WebFlux;
 - Server-Sent Events (SSE);
 - dashboard;
-- métricas com Micrometer, Prometheus e Grafana;
-- Docker / Docker Compose para distribuição da aplicação;
+- métricas avançadas com Micrometer, Prometheus e Grafana;
 - OpenAPI / Swagger;
-- RabbitMQ e processamento distribuído.
+- mensageria;
+- processamento distribuído;
+- múltiplos workers;
+- orquestração de containers.
 
 ------------------------------------------------------------------------
 
@@ -87,17 +139,14 @@ ainda é uma evolução pendente.
 | Spring Batch 5.x | Processamento em lote | ✅ |
 | Java NIO `WatchService` | Monitoramento do filesystem | ✅ |
 | PostgreSQL | Persistência | ✅ |
+| Spring JDBC | Acesso ao banco de dados | ✅ |
 | JDBC Batch | Escrita otimizada | ✅ |
 | Flyway | Versionamento do schema | ✅ |
 | Maven | Build e dependências | ✅ |
-| JUnit / Testcontainers | Testes automatizados e de integração | ✅ |
+| JUnit / Mockito | Testes unitários | ✅ |
+| Testcontainers | Testes de integração | ✅ |
 | Spring Boot Actuator | Dependência presente | ✅ |
-| Spring WebFlux | API reativa planejada | 🔜 |
-| SSE | Eventos em tempo real | 🔜 |
-| RabbitMQ | Mensageria/distribuição | 🔜 |
-| Micrometer / Prometheus / Grafana | Métricas e monitoramento | 🔜 |
-| Docker Compose | Distribuição da aplicação | 🔜 |
-| OpenAPI / Swagger | Documentação de API | 🔜 |
+| Docker Compose | Distribuição da aplicação | 🚧 |
 
 O projeto também possui dependências de Spring Web e Spring Data JPA,
 mas o Writer de ingestão utiliza JDBC Batch.
@@ -138,8 +187,12 @@ auditoria   LeitorMetadadosArquivoCsv
          /           \
     ORIGINAL      COMPLEMENTAR
        │               │
-   cria carga      valida carga
+   cria carga      bloqueia carga
+       │           valida carga
        └──────┬────────┘
+              ▼
+       Reserva de processamento
+              │
               ▼
        file_processing
               │
@@ -156,17 +209,29 @@ auditoria   LeitorMetadadosArquivoCsv
          │            │
          ▼            ▼
  /processados       /erro
+         │            │
+         └─────┬──────┘
+               ▼
+       Atualização de estado
+               │
+               ▼
+       Conciliação da carga
 ```
 
 A carga lógica agrupa registros provenientes de um ou mais arquivos
-físicos. A conclusão de cada arquivo não implica, por si só, a conclusão
+físicos.
+
+A conclusão de cada arquivo não implica, por si só, a conclusão
 da carga lógica.
+
+O controle operacional também considera a identidade da instância
+responsável e a tentativa ativa de processamento.
 
 ------------------------------------------------------------------------
 
 ## 📂 Ciclo de vida dos arquivos
 
-``` text
+```text
 ./files/
 ├── entrada/
 ├── processamento/
@@ -175,15 +240,15 @@ da carga lógica.
 └── rejeitados/
 ```
 
--   `/entrada`: ponto monitorado pelo `WatchService`.
--   `/processamento`: arquivos aceitos para processamento.
--   `/processados`: arquivos concluídos com sucesso.
--   `/erro`: falhas, abandonos e recuperações operacionais.
--   `/rejeitados`: arquivos recusados antes do processamento normal.
+- `/entrada`: ponto monitorado pelo `WatchService`.
+- `/processamento`: arquivos aceitos para processamento.
+- `/processados`: arquivos finalizados pelo fluxo Batch.
+- `/erro`: falhas, abandonos e recuperações operacionais.
+- `/rejeitados`: arquivos recusados antes do processamento normal.
 
 Configuração atual:
 
-``` yaml
+```yaml
 fileprocessor:
   directory:
     diretorio-entrada: ./files/entrada
@@ -226,24 +291,28 @@ fileprocessor:
         ↓
 8. Preparação da carga lógica
    ├── ORIGINAL → cria carga INCOMPLETA
-   └── COMPLEMENTAR → exige carga INCOMPLETA existente
+   └── COMPLEMENTAR → bloqueia e valida carga existente
         ↓
-9. Registro em file_processing
+9. Reserva de processamento
         ↓
-10. Spring Batch: Reader → Processor → Writer
+10. Identificação da tentativa e da instância
         ↓
-11. Persistência por chunks com vínculos de origem
+11. Spring Batch: Reader → Processor → Writer
         ↓
-12. Resultado do arquivo
-   ├── COMPLETO / COMPLETO_COM_FALHAS → /processados
-   └── FALHOU → /erro
+12. Persistência por chunks com vínculos de origem
         ↓
-13. Atualização dos contadores e final_file_path
+13. Finalização do processamento
+        ↓
+14. Atualização de estado e caminho final
+        ↓
+15. Conciliação da carga lógica
 ```
 
 A restrição `UNIQUE` sobre o hash protege a identidade física do
-arquivo. A unicidade de `(logical_load_id, record_identifier)` protege
-a identidade de cada registro dentro da carga lógica.
+arquivo.
+
+A unicidade de `(logical_load_id, record_identifier)` protege a
+identidade de cada registro dentro da carga lógica.
 
 ------------------------------------------------------------------------
 
@@ -262,19 +331,20 @@ REG-000002|Cliente 2|52998224725|0001|000002|150.00|10/26
 REG-000003|Cliente 3|52998224725|0001|000003|200.00|10/26
 ```
 
-Regras verificadas pelo `LeitorMetadadosArquivoCsv`:
+Regras verificadas:
 
 - `idCarga`: padrão `CAIXA-AAAAMMDD-NNNNNN`;
 - `tipoArquivo`: `ORIGINAL` ou `COMPLEMENTAR`;
 - `totalRegistros`: inteiro maior que zero;
-- cabeçalho exatamente igual ao exemplo;
-- `id_registro`: formato `REG-` seguido de pelo menos seis dígitos,
-  validado também pela restrição do banco.
+- cabeçalho exatamente igual ao formato esperado;
+- `id_registro`: formato `REG-` seguido de pelo menos seis dígitos.
 
-`totalRegistros` representa o total esperado da **carga lógica**, e não
-necessariamente a quantidade de linhas de cada arquivo complementar.
+`totalRegistros` representa o total esperado da **carga lógica**,
+e não necessariamente a quantidade de linhas de cada arquivo físico.
 
-O Reader ignora as quatro primeiras linhas (metadados e cabeçalho).
+O Reader ignora as quatro primeiras linhas, correspondentes aos
+metadados e ao cabeçalho.
+
 O Processor valida e converte os dados e associa cada registro ao
 arquivo físico e à carga lógica.
 
@@ -291,8 +361,11 @@ logical_load (idCarga)
        ├── file_processing ORIGINAL
        │        └── customer REG-000001 ...
        │
+       ├── file_processing COMPLEMENTAR
+       │        └── customer REG-000002 ...
+       │
        └── file_processing COMPLEMENTAR
-                └── customer REG-000002 ...
+                └── customer REG-000003 ...
 ```
 
 ### Arquivo ORIGINAL
@@ -307,13 +380,13 @@ logical_load (idCarga)
 - Deve informar um `idCarga` já existente.
 - A carga precisa estar em `INCOMPLETA`.
 - O `totalRegistros` deve ser igual ao da carga original.
+- A carga é bloqueada durante a reserva do processamento.
 - O arquivo possui seu próprio `file_processing`, mas compartilha a
   mesma `logical_load`.
 
 ### Unicidade por carga
 
-A migration V9 introduz os campos `logical_load_id` e
-`record_identifier` em `customer` e cria um índice único para:
+A combinação abaixo possui proteção de unicidade no PostgreSQL:
 
 ```sql
 (logical_load_id, record_identifier)
@@ -322,10 +395,47 @@ A migration V9 introduz os campos `logical_load_id` e
 Assim, o mesmo `id_registro` não pode ser persistido duas vezes na
 mesma carga lógica.
 
-> **Limite atual:** a estrutura de cargas e a proteção por unicidade
-> estão implementadas. A contagem conciliada de registros únicos e a
-> transição automática de `INCOMPLETA` para `CONCLUIDA` ainda não foram
-> implementadas no fluxo consultado.
+### Conciliação da carga lógica
+
+```text
+logical_load (INCOMPLETA)
+          │
+          ├── ORIGINAL
+          └── COMPLEMENTAR
+                   │
+                   ▼
+        registros persistidos
+                   │
+                   ▼
+       comparar com expected_records
+                   │
+                   ▼
+       verificar processamentos ativos
+                   │
+          /----------------\
+ critérios pendentes     critérios atendidos
+         │                  │
+         ▼                  ▼
+    INCOMPLETA           CONCLUIDA
+```
+
+A conciliação utiliza a quantidade de registros efetivamente
+persistidos no PostgreSQL.
+
+A conclusão depende dos seguintes critérios:
+
+- carga com status `INCOMPLETA`;
+- quantidade de registros igual ao total esperado;
+- ausência de processamentos associados com status `PROCESSANDO`.
+
+A operação utiliza bloqueio pessimista e atualização condicional
+do estado.
+
+Uma carga concluída não pode receber novos arquivos complementares
+nem permitir novas reservas de reinício.
+
+A validação integrada do ciclo completo de conciliação faz parte
+da etapa final do MVP.
 
 ------------------------------------------------------------------------
 
@@ -334,7 +444,7 @@ mesma carga lógica.
 O `DirectoryWatcher` utiliza `WatchService` para detectar eventos do
 filesystem.
 
-``` text
+```text
 WatchService.take()
        ↓
 WatchKey
@@ -357,7 +467,7 @@ movimentação permanecem em componentes próprios.
 
 `ENTRY_CREATE` não garante que o produtor terminou de gravar o arquivo.
 
-``` text
+```text
 arquivo detectado
       ↓
 verificações sucessivas
@@ -374,7 +484,7 @@ rejeitado e auditado.
 
 A identidade técnica do arquivo é baseada no conteúdo, não no nome.
 
-``` text
+```text
 arquivo estável
      ↓
 SHA-256
@@ -388,12 +498,15 @@ duplicado       prossegue
 
 A estratégia possui duas barreiras:
 
-1.  **pre-check na aplicação**, para interromper cedo o fluxo;
-2.  **`UNIQUE(file_hash)` no PostgreSQL**, para proteger contra
-    concorrência.
+1. **Pre-check na aplicação**, para interromper cedo o fluxo.
+2. **`UNIQUE(file_hash)` no PostgreSQL**, para proteger contra
+   concorrência.
 
-A aplicação trata a violação de unicidade quando duas tentativas
-concorrentes tentam reservar o mesmo hash.
+A aplicação trata violações de unicidade durante a reserva do
+processamento.
+
+A integridade não depende exclusivamente de verificações realizadas
+na aplicação.
 
 ------------------------------------------------------------------------
 
@@ -410,8 +523,14 @@ PostgreSQL
 ```
 
 O Reader lê progressivamente os registros após as quatro linhas
-iniciais. O Processor valida e transforma os dados, preenchendo
-`file_processing_id`, `logical_load_id` e `record_identifier`.
+iniciais.
+
+O Processor valida e transforma os dados, preenchendo:
+
+- `file_processing_id`;
+- `logical_load_id`;
+- `record_identifier`.
+
 O Writer executa inserts em lote na tabela `customer`.
 
 Registros inválidos podem ser ignorados pela configuração fault
@@ -423,15 +542,20 @@ tolerant do Step e auditados para posterior análise.
 
 O processamento ocorre em unidades transacionais menores:
 
-``` text
+```text
 chunk 1 → processa → grava → COMMIT
 chunk 2 → processa → grava → COMMIT
 chunk 3 → processa → grava → COMMIT
 ...
 ```
 
-Isso limita memória e tamanho das transações. O tamanho ideal do chunk
-será definido por benchmark, não por suposição.
+Isso limita o consumo de memória e o tamanho das transações.
+
+A estratégia também permite preservar o progresso confirmado
+durante falhas de processamento.
+
+O tamanho ideal do chunk deve ser avaliado por benchmark, não
+por suposição.
 
 ------------------------------------------------------------------------
 
@@ -446,10 +570,12 @@ chunk 3 → COMMIT
 chunk 4 → falha / ROLLBACK
 ```
 
-Os chunks anteriores permanecem persistidos. O projeto não pretende
-substituir isso por uma única transação para o arquivo inteiro.
+Os chunks anteriores permanecem persistidos.
 
-A rastreabilidade de origem já está implementada:
+O projeto não pretende substituir esse comportamento por uma
+única transação para o arquivo inteiro.
+
+A rastreabilidade de origem está representada por:
 
 ```text
 logical_load
@@ -461,20 +587,106 @@ file_processing
   customer
 ```
 
-Cada cliente registra seu processamento de origem e sua carga lógica.
+Cada registro mantém a identificação do processamento de origem
+e da carga lógica correspondente.
 
-### Restart de processamento com falha
+------------------------------------------------------------------------
+
+## 🔁 Restart de processamento com falha
 
 O `JobService.reiniciar(idProcessamentoArquivo)` aceita processamentos
 com status `FALHOU` e caminho de arquivo recuperável.
 
-O serviço recupera o `logical_load_id` associado, move o arquivo de
-volta para `/processamento` e reinicia o job com os identificadores
-originais. O Spring Batch utiliza seu estado persistido para retomar
-o processamento, preservando os chunks já confirmados.
+```text
+processamento FALHOU
+         │
+         ▼
+validar autorização da instância
+         │
+         ▼
+validar processamento e arquivo
+         │
+         ▼
+identificar carga lógica
+         │
+         ▼
+bloquear carga
+         │
+         ▼
+validar estado e vínculo da carga
+         │
+         ▼
+reservar nova tentativa
+      /       \
+ recusada     aceita
+    │            │
+    ▼            ▼
+ rejeitar    mover arquivo
+                 │
+                 ▼
+       atualizar caminho ativo
+                 │
+                 ▼
+          reiniciar Job
+                 │
+                 ▼
+       retomar estado persistido
+```
 
-Testes de integração verificam falhas controladas, persistência parcial,
-retomada e contadores finais.
+A reserva de reinício verifica:
+
+- existência da carga lógica;
+- status da carga;
+- vínculo entre processamento e carga;
+- disponibilidade da reserva;
+- identificação da tentativa;
+- identificação da instância responsável.
+
+O Spring Batch utiliza o estado persistido para retomar o
+processamento, preservando os chunks já confirmados.
+
+### Identidade do Job
+
+O identificador do processamento físico é utilizado como parâmetro
+identificador do Job.
+
+Os demais parâmetros operacionais não alteram a identidade da
+instância do Job:
+
+```text
+fileProcessingId → identificador
+
+filePath         → não identificador
+logicalLoadId    → não identificador
+attemptId        → não identificador
+```
+
+Isso permite diferenciar tentativas operacionais sem criar uma
+nova identidade de processamento a cada reinício.
+
+### Compensação de falhas
+
+Falhas durante a preparação ou inicialização conhecida do Job
+podem acionar operações compensatórias.
+
+```text
+reserva realizada
+        │
+        ▼
+movimentação do arquivo
+        │
+        X falha
+        │
+        ▼
+compensação
+        │
+        ├── devolver arquivo para /erro
+        └── cancelar reserva da tentativa
+```
+
+Quando o estado real da execução é incerto, o fluxo evita
+movimentações automáticas que possam comprometer a integridade
+do processamento.
 
 ------------------------------------------------------------------------
 
@@ -495,12 +707,137 @@ Processor
 ```
 
 Enquanto o limite configurado de skips não for ultrapassado, o job
-pode continuar. Se o limite for excedido, o processamento falha e
-o arquivo segue para `/erro`.
+pode continuar.
 
-Ao concluir com registros ignorados, o arquivo recebe status
-`COMPLETO_COM_FALHAS`. A auditoria permite localizar as linhas
-problemáticas, inclusive após restart.
+Se o limite for excedido, o processamento falha e o arquivo segue
+para `/erro`.
+
+Ao concluir com registros ignorados, o arquivo pode receber status
+`COMPLETO_COM_FALHAS`.
+
+A auditoria permite localizar os registros problemáticos, inclusive
+após restart.
+
+------------------------------------------------------------------------
+
+## 🔒 Controle de concorrência
+
+O File Pulse utiliza mecanismos complementares para proteger
+operações concorrentes.
+
+| Mecanismo | Finalidade |
+| --- | --- |
+| `UNIQUE` | Impedir duplicidades no banco |
+| `@Transactional` | Delimitar operações transacionais |
+| `SELECT FOR UPDATE` | Bloquear operações críticas da carga |
+| Updates condicionais | Proteger transições de estado |
+| `active_attempt_id` | Identificar a tentativa ativa |
+| `instance_id` | Identificar a instância responsável |
+| Controle local de execução | Registrar tentativas em preparação ou execução |
+
+O bloqueio pessimista da carga lógica é utilizado durante:
+
+- reserva de processamento complementar;
+- conciliação da carga;
+- reserva de tentativa de reinício.
+
+```text
+transação
+    │
+    ▼
+SELECT FOR UPDATE
+    │
+    ▼
+validar estado da carga
+    │
+    ▼
+executar operação
+    │
+    ▼
+COMMIT / ROLLBACK
+```
+
+O bloqueio permite serializar operações críticas sobre uma mesma
+carga lógica.
+
+A validação integrada dos cenários concorrentes essenciais faz
+parte da finalização do MVP.
+
+------------------------------------------------------------------------
+
+## 🖥️ Identidade e monitoramento de instâncias
+
+Cada instância do File Pulse recebe um identificador UUID durante
+sua execução.
+
+```text
+inicialização da aplicação
+          │
+          ▼
+IdentidadeInstanciaService
+          │
+          ▼
+      UUID da instância
+          │
+          ▼
+MonitoramentoInstanciaService
+          │
+          ▼
+registro no PostgreSQL
+          │
+          ▼
+instância autorizada
+```
+
+O monitoramento utiliza heartbeat periódico.
+
+```text
+instância autorizada
+          │
+          ▼
+atualizar heartbeat
+          │
+     /---------\
+  sucesso      falha
+     │           │
+     ▼           ▼
+  mantém       perde
+autorização  autorização
+                 │
+                 ▼
+         bloqueia novos Jobs
+```
+
+A implementação atual utiliza atualização do heartbeat a cada
+dez segundos.
+
+Caso a autorização seja perdida ou não possa ser confirmada,
+a instância deixa de estar autorizada a iniciar novos
+processamentos.
+
+O encerramento da aplicação também é registrado quando possível.
+
+### Controle local de tentativas
+
+O `ControleExecucaoJobService` mantém o controle das tentativas
+operacionais em memória.
+
+```text
+PREPARANDO
+     │
+     ▼
+EXECUTANDO
+     │
+     ▼
+finalização da tentativa
+```
+
+O controle local complementa as informações persistidas no
+PostgreSQL.
+
+Esses mecanismos contribuem para a confiabilidade operacional,
+mas não representam uma arquitetura distribuída horizontalmente
+validada.
 
 ------------------------------------------------------------------------
 
@@ -519,19 +856,23 @@ created_at
 completed_at
 ```
 
-Estados previstos no schema:
+Estados:
 
 ```text
 INCOMPLETA
 CONCLUIDA
 ```
 
-A carga é criada como `INCOMPLETA`. A atualização automática para
-`CONCLUIDA` ainda é uma evolução pendente.
+A carga é criada como `INCOMPLETA`.
+
+A implementação da conciliação permite atualizar o status para
+`CONCLUIDA` quando os critérios de conclusão são atendidos.
 
 ### `file_processing`
 
 Controla identidade, estado e rastreabilidade do arquivo físico.
+
+Principais informações:
 
 ```text
 id
@@ -548,12 +889,14 @@ skip_count
 started_at
 finished_at
 error_message
+active_attempt_id
+instance_id
 ```
 
 Estados de domínio relevantes:
 
 ```text
-EM_PROCESSAMENTO
+PROCESSANDO
 COMPLETO
 COMPLETO_COM_FALHAS
 FALHOU
@@ -611,11 +954,24 @@ ORPHAN_PROCESSING_FILE
 ORPHAN_DUPLICATE
 ```
 
+### Controle de instâncias
+
+Mantém informações relacionadas à identificação, registro,
+heartbeat e encerramento das instâncias do File Pulse.
+
+### Metadados do Spring Batch
+
+As tabelas `BATCH_*` armazenam informações relacionadas às
+instâncias, execuções, parâmetros e contextos dos Jobs e Steps.
+
+Essas informações são utilizadas pelo Spring Batch durante
+o controle de execução e restart.
+
 ------------------------------------------------------------------------
 
 ## 🗃️ Flyway
 
-O schema é versionado com **Flyway**.
+O schema de negócio é versionado com **Flyway**.
 
 ```text
 código da aplicação
@@ -625,19 +981,27 @@ migrations versionadas
 schema reproduzível
 ```
 
-Além das estruturas de processamento, rejeição e auditoria, as
-migrações recentes introduzem:
+As migrations ficam em:
 
-- **V8:** tabela `logical_load`, vínculo de `file_processing` com a
-  carga lógica e tipo de arquivo;
-- **V9:** `customer.logical_load_id`, `record_identifier`, restrições
-  de formato e unicidade por carga.
+```text
+src/main/resources/db/migration/
+```
 
-As migrations ficam em `src/main/resources/db/migration/`.
+O versionamento contempla estruturas relacionadas ao processamento,
+rejeições, auditoria, cargas lógicas, unicidade de registros,
+tentativas e controle de instâncias.
 
-A configuração atual também possui `spring.jpa.hibernate.ddl-auto:
-update`. Como o Flyway é o mecanismo escolhido para versionar o schema,
-essa configuração merece revisão antes de um ambiente de produção.
+A configuração atual também possui:
+
+```yaml
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: update
+```
+
+Como o Flyway é o mecanismo escolhido para versionar o schema,
+essa configuração será revisada durante a finalização do MVP.
 
 ------------------------------------------------------------------------
 
@@ -646,10 +1010,11 @@ essa configuração merece revisão antes de um ambiente de produção.
 O `MovimentacaoArquivoService` centraliza movimentações com Java NIO
 `Files.move(...)`.
 
-O File Pulse não sobrescreve silenciosamente um arquivo já existente. Em
-colisões, utiliza nome alternativo com UUID:
+O File Pulse não sobrescreve silenciosamente um arquivo já existente.
 
-``` text
+Em colisões, utiliza nome alternativo com UUID:
+
+```text
 destino/arquivo.csv
        já existe
            ↓
@@ -663,12 +1028,12 @@ O caminho efetivamente utilizado pode ser persistido em
 
 ## 🧾 Rastreabilidade do caminho final
 
-`file_path` representa o caminho do arquivo associado ao início do
+`file_path` representa o caminho do arquivo associado ao
 processamento.
 
 `final_file_path` representa o destino físico efetivo:
 
-``` text
+```text
 file_path
 ./files/processamento/clientes.csv
 
@@ -678,71 +1043,69 @@ final_file_path
 
 Em colisões, `final_file_path` registra o nome real gerado.
 
+Durante o restart, o caminho associado à tentativa ativa também
+é atualizado.
+
 ------------------------------------------------------------------------
 
 ## 🛡️ Recuperação após interrupções
 
 Filesystem e PostgreSQL não participam da mesma transação distribuída.
-Por isso, o File Pulse executa recuperação no startup:
 
-``` text
+Por isso, o File Pulse utiliza mecanismos de recuperação e
+reconciliação operacional.
+
+```text
 ApplicationReadyEvent
         ↓
 FileProcessingRecoveryService
+        ↓
+reconciliação de estados
 ```
 
 ### Processamentos abandonados
 
-Registros antigos em `PROCESSING`, sem finalização, são candidatos a
-abandono:
+Processamentos que permanecem ativos após interrupções são
+avaliados conforme os critérios de recuperação implementados.
 
-``` text
-PROCESSING antigo
+```text
+processamento potencialmente abandonado
        ↓
-arquivo ainda em /processamento
+avaliar estado operacional
        ↓
-moveToError()
+verificar arquivo associado
        ↓
-ABANDONED
+aplicar política de recuperação
 ```
 
-O registro recebe `finished_at`, mensagem de erro e `final_file_path`.
-
-A política é conservadora: **não reprocessar automaticamente**, pois
-chunks anteriores podem já ter sido confirmados.
+A política é conservadora: **não reprocessar automaticamente
+arquivos que possam possuir chunks previamente confirmados**.
 
 ### Reconciliação de `/processamento`
 
-``` text
+```text
 arquivo em /processamento
         ↓
-findByFilePath()
+consultar estado persistido
      /        \
  encontrado   ausente
      ↓           ↓
-  status       SHA-256
+  status        SHA-256
+     ↓           ↓
+reconciliar    avaliar órfão
 ```
 
-Para registros existentes:
-
-``` text
-COMPLETED  → /processados
-FAILED     → /erro
-ABANDONED  → /erro
-PROCESSING → política de abandono
-```
-
-A reconciliação preserva o histórico e corrige o estado físico/caminho
-final quando necessário.
+A reconciliação preserva o histórico e busca corrigir divergências
+entre o estado persistido e a localização física do arquivo.
 
 ------------------------------------------------------------------------
 
 ## 🧩 Arquivos órfãos
 
-Uma interrupção pode ocorrer depois da movimentação física e antes da
-criação do registro:
+Uma interrupção pode ocorrer depois da movimentação física e antes
+da criação do registro:
 
-``` text
+```text
 moveToProcessing()
         ↓
 arquivo em /processamento
@@ -753,20 +1116,20 @@ sem file_processing correspondente
 
 O SHA-256 diferencia:
 
-``` text
+```text
 órfão
   ↓
 SHA-256
  /     \
 hash    hash
 existe  não existe
- ↓        ↓
-ORPHAN_  ORPHAN_
-DUPLICATE PROCESSING_FILE
+  ↓          ↓
+ORPHAN_    ORPHAN_
+DUPLICATE  PROCESSING_FILE
 ```
 
-O arquivo é movido para `/erro` e a ocorrência é auditada em
-`file_rejection`.
+O arquivo é encaminhado ao fluxo de recuperação e a ocorrência
+é auditada em `file_rejection`.
 
 ------------------------------------------------------------------------
 
@@ -774,194 +1137,237 @@ O arquivo é movido para `/erro` e a ocorrência é auditada em
 
 O projeto trabalha com recursos independentes:
 
-``` text
+```text
 filesystem + PostgreSQL
 ```
 
-Uma movimentação de arquivo e um `INSERT`/`UPDATE` não formam uma única
-transação ACID.
+Uma movimentação de arquivo e um `INSERT` ou `UPDATE` não formam
+uma única transação ACID.
 
-Por isso, a arquitetura utiliza operações defensivas, idempotência,
-restrições de banco, rastreabilidade de caminhos, auditoria e
-reconciliação no startup.
+Por isso, a arquitetura utiliza:
+
+- operações defensivas;
+- idempotência;
+- restrições de banco;
+- controle transacional;
+- identificação de tentativas;
+- rastreabilidade de caminhos;
+- auditoria;
+- operações compensatórias;
+- reconciliação após interrupções.
+
+O objetivo é tornar inconsistências possíveis detectáveis e
+recuperáveis, sem assumir atomicidade entre recursos independentes.
 
 ------------------------------------------------------------------------
 
 ## 🧠 Decisões arquiteturais
 
-  -----------------------------------------------------------------------
-  Decisão                             Motivo
-  ----------------------------------- -----------------------------------
-  `WatchService`                      Detectar eventos sem polling
-                                      contínuo
-
-  Verificação de estabilidade         `ENTRY_CREATE` não garante gravação
-                                      concluída
-
-  SHA-256 completo                    Identidade baseada no conteúdo
-
-  Pre-check + `UNIQUE(file_hash)`     Fluxo controlado + proteção
-                                      concorrente
-
-  Spring Batch                        Processamento de alto volume
-
-  Chunks                              Limitar memória e transações
-
-  JDBC Batch                          Reduzir round-trips ao PostgreSQL
-
-  Flyway                              Versionar e reproduzir o schema
-
-  Diretórios por estado               Explicitar ciclo físico
-
-  `final_file_path`                   Registrar destino efetivo
-
-  UUID em colisões                    Evitar sobrescrita silenciosa
-
-  Recovery no startup                 Reconciliar filesystem e banco
-
-  Não reprocessar abandonados         Evitar duplicidade após commits
-  automaticamente                     parciais
-
-  Processamento parcial controlado    Preservar o modelo transacional por
-                                      chunks
-  -----------------------------------------------------------------------
+| Decisão | Motivo |
+| --- | --- |
+| `WatchService` | Detectar eventos sem polling contínuo |
+| Verificação de estabilidade | `ENTRY_CREATE` não garante gravação concluída |
+| SHA-256 completo | Identidade baseada no conteúdo |
+| Pre-check + `UNIQUE(file_hash)` | Fluxo controlado e proteção concorrente |
+| Spring Batch | Processamento em lote |
+| Chunks | Limitar memória e transações |
+| JDBC Batch | Reduzir round-trips ao PostgreSQL |
+| Flyway | Versionar e reproduzir o schema |
+| Diretórios por estado | Explicitar ciclo físico |
+| `final_file_path` | Registrar destino efetivo |
+| UUID em colisões | Evitar sobrescrita silenciosa |
+| Recovery | Reconciliar filesystem e banco |
+| Carga lógica | Separar processamento físico de conclusão de negócio |
+| Unicidade por carga | Impedir duplicidade de registros |
+| Bloqueio pessimista | Proteger operações críticas |
+| Updates condicionais | Proteger transições de estado |
+| Identidade estável do Job | Permitir restart com estado persistido |
+| Identificação de tentativas | Controlar execuções operacionais |
+| Identificação de instâncias | Identificar responsabilidade pelo processamento |
+| Heartbeat | Monitorar autorização operacional |
+| Compensação | Tratar falhas entre recursos independentes |
+| Processamento parcial controlado | Preservar o modelo transacional por chunks |
 
 ------------------------------------------------------------------------
 
-## 🏗️ Arquitetura planejada
+## 🧪 Testes automatizados
 
-``` text
-File System
-    ↓
-WatchService
-    ↓
-Ingestão / Idempotência
-    ↓
-Spring Batch ─────► PostgreSQL
-    ↓
-Eventos de progresso
-    ↓
-WebFlux
-    ↓
-SSE
-    ↓
-Dashboard
+O projeto utiliza testes unitários e infraestrutura de testes
+de integração com PostgreSQL e Testcontainers.
+
+### Testes unitários
+
+Os cenários contemplam comportamentos relacionados a:
+
+- validação de arquivos e metadados;
+- preparação de cargas originais;
+- preparação de cargas complementares;
+- rejeição de cargas inexistentes;
+- rejeição de cargas concluídas;
+- divergência do total esperado de registros;
+- reserva de processamento;
+- conciliação de cargas;
+- reserva de tentativa de reinício;
+- vínculo entre processamento e carga lógica;
+- ordem de execução de operações críticas;
+- tratamento de reservas recusadas.
+
+### Testes de integração
+
+Os cenários documentados incluem:
+
+- processamento com PostgreSQL;
+- persistência por chunks;
+- falhas controladas;
+- persistência parcial;
+- rollback;
+- restart;
+- preservação de registros confirmados;
+- auditoria de registros ignorados.
+
+### Validação final do MVP
+
+A etapa final prioriza os seguintes comportamentos:
+
+```text
+ORIGINAL → COMPLEMENTAR → CONCLUIDA
+
+FALHOU → reserva de reinício → restart
+
+reservas concorrentes → integridade preservada
 ```
 
-Etapa distribuída futura:
+Novos testes serão adicionados somente quando necessários para
+validar comportamentos críticos ainda não cobertos.
 
-``` text
-WatchService
-    ↓
-RabbitMQ
-    ↓
-┌───┼───┐
-▼   ▼   ▼
-W1  W2  W3
-└───┼───┘
-    ↓
-Spring Batch
-    ↓
-PostgreSQL
-```
-
-RabbitMQ **não faz parte do fluxo executável atual**.
+Não existe uma meta arbitrária de percentual de cobertura para
+a conclusão do MVP.
 
 ------------------------------------------------------------------------
 
-## ⚡ WebFlux e SSE --- planejados
+## 📈 Benchmark de performance
 
-WebFlux não será responsável por observar o filesystem. Essa
-responsabilidade permanece no Java NIO.
+O File Pulse foi projetado para processar arquivos de grande
+volume utilizando leitura incremental e processamento em chunks.
 
-A camada reativa será destinada à exposição de estado e progresso:
+A capacidade efetiva será avaliada por meio de benchmarks.
 
-``` text
-Spring Batch
-     ↓
-evento de progresso
-     ↓
-WebFlux
-     ↓
-SSE
-     ↓
-cliente/dashboard
-```
+### Volumes de referência
 
-------------------------------------------------------------------------
+| Cenário | Registros |
+| --- | ---: |
+| Validação inicial | 10.000 |
+| Volume intermediário | 100.000 |
+| Alto volume | 1.000.000 |
+| Escala ampliada (opcional) | 5.000.000 |
 
-## 📈 Observabilidade --- planejada
+### Métricas
 
-``` text
-Spring Boot Actuator
-        +
-Micrometer
-        +
-Prometheus
-        +
-Grafana
-```
+- tempo total de processamento;
+- throughput em registros por segundo;
+- tamanho do chunk;
+- quantidade de registros processados;
+- quantidade de registros persistidos;
+- quantidade de registros ignorados;
+- consumo de memória, quando mensurável;
+- impacto observado no PostgreSQL.
 
-Métricas de interesse incluem arquivos processados, falhas, registros
-lidos/escritos/ignorados, throughput, duração dos Jobs/chunks, CPU,
-memória, I/O e pressão sobre o PostgreSQL.
+Os resultados serão documentados juntamente com as características
+do ambiente utilizado.
 
-------------------------------------------------------------------------
+Nenhum tamanho de chunk será declarado ideal antes de medições
+reais.
 
-## 🧪 Benchmark de performance
-
-Cenário de referência planejado:
-
-``` text
-5.000.000 registros
-```
-
-  Teste     Chunk
-  ------- -------
-  1           100
-  2           500
-  3         1.000
-  4         2.000
-  5         5.000
-
-Serão avaliados tempo total, throughput, memória, CPU, I/O, commits,
-tempo por chunk, skips e impacto sobre o PostgreSQL.
-
-Nenhum tamanho será declarado ideal antes de medições reais.
+O objetivo do benchmark é demonstrar o comportamento do MVP,
+não realizar uma campanha extensiva de otimização.
 
 ------------------------------------------------------------------------
 
 ## ▶️ Execução local e testes
 
-Pré-requisitos: JDK 25, Maven, PostgreSQL e Docker para os testes
-de integração com Testcontainers.
+Pré-requisitos:
 
-O `application.yaml` aponta para o banco
-`jdbc:postgresql://localhost:5432/filepulse` e lê as credenciais das
-variáveis de ambiente:
+- JDK 25;
+- Maven;
+- PostgreSQL;
+- Docker para os testes de integração com Testcontainers.
+
+### Clonar o repositório
+
+```bash
+git clone https://github.com/jardsguimaraes/FilePulse.git
+cd FilePulse
+```
+
+### Configuração do PostgreSQL
+
+O `application.yaml` aponta para o banco:
+
+```text
+jdbc:postgresql://localhost:5432/filepulse
+```
+
+As credenciais são fornecidas por variáveis de ambiente:
 
 ```bash
 export POSTGRES_USERNAME="seu_usuario"
 export POSTGRES_PASSWORD="sua_senha"
 ```
 
-Para validar e executar:
+### Executar os testes
+
+```bash
+mvn clean test
+```
+
+Para executar o ciclo de verificação do Maven:
 
 ```bash
 mvn clean verify
-mvn spring-boot:run
 ```
 
-Para executar individualmente os cenários de restart:
+Para executar individualmente os cenários de restart documentados:
 
 ```bash
 mvn -Dtest=FileProcessingRestartIntegrationTest test
 mvn -Dtest=RegistroIgnoradoRestartIntegrationTest test
 ```
 
-Os jobs não são disparados automaticamente no startup
-(`spring.batch.job.enabled: false`); a ingestão é iniciada pelo
-fluxo da aplicação.
+### Executar a aplicação
+
+```bash
+mvn spring-boot:run
+```
+
+Os jobs não são disparados automaticamente no startup:
+
+```yaml
+spring:
+  batch:
+    job:
+      enabled: false
+```
+
+A ingestão é iniciada pelo fluxo de monitoramento de arquivos.
+
+### Processar um arquivo
+
+```text
+1. Inicializar a aplicação
+        ↓
+2. Preparar um CSV válido
+        ↓
+3. Disponibilizar em /entrada
+        ↓
+4. Acompanhar os logs
+        ↓
+5. Verificar o diretório de destino
+        ↓
+6. Consultar os registros no PostgreSQL
+```
+
+A disponibilização de um ambiente reproduzível com Docker Compose
+faz parte da etapa de finalização do MVP.
 
 ------------------------------------------------------------------------
 
@@ -992,62 +1398,129 @@ fluxo da aplicação.
 - [x] `final_file_path`
 - [x] Recuperação de processamento abandonado
 - [x] Detecção e auditoria de órfãos
-- [x] Reconciliação no startup
-- [x] Rastreabilidade `customer -> file_processing`
+- [x] Reconciliação de estados
+- [x] Rastreabilidade dos registros
 - [x] Restart com preservação de chunks confirmados
 - [x] `logical_load` e tipos ORIGINAL / COMPLEMENTAR
 - [x] Unicidade de `id_registro` por carga
-- [ ] Conclusão automática da carga lógica
-- [ ] Política completa de duplicidades entre complementares
-- [ ] Testes ponta a ponta da conciliação de cargas
+- [x] Implementação da conciliação de cargas
+- [x] Bloqueio pessimista da carga lógica
+- [x] Controle de reserva de processamento
+- [x] Controle de tentativas de reinício
+- [x] Validação da integridade do reinício
+- [x] Operações compensatórias
 
-### Testes e performance
+### Controle operacional
+
+- [x] Identificação de instâncias por UUID
+- [x] Registro de instâncias
+- [x] Monitoramento por heartbeat
+- [x] Controle de autorização
+- [x] Identificação da tentativa ativa
+- [x] Controle local de tentativas
+- [x] Registro de encerramento da instância
+
+### Validação final
 
 - [x] Testes unitários
-- [x] Testes de integração
+- [x] Infraestrutura de testes de integração
 - [x] Testcontainers com PostgreSQL
-- [x] Testes de rollback e restart
-- [ ] Massa de milhões de registros
-- [ ] Benchmark de chunks
-- [ ] Métricas de throughput/recursos
+- [x] Cenários de rollback e restart documentados
+- [ ] Revisar cobertura dos cenários críticos
+- [ ] Validar ciclo ORIGINAL / COMPLEMENTAR / CONCLUIDA
+- [ ] Validar reservas concorrentes e integridade do reinício
+- [ ] Executar a suíte completa de testes
+
+### Performance
+
+- [ ] Executar benchmark representativo
+- [ ] Registrar tempo de processamento
+- [ ] Registrar throughput
+- [ ] Documentar ambiente e resultados
+
+### Infraestrutura e entrega
+
+- [ ] Revisar `ddl-auto` para uso consistente do Flyway
+- [ ] Docker Compose para execução reproduzível
+- [ ] Consolidar instruções de execução
+- [ ] Atualizar documentação com resultados finais
+- [ ] Publicar release do MVP
+
+------------------------------------------------------------------------
+
+## 🏁 Critérios de conclusão do MVP
+
+O MVP será considerado concluído quando:
+
+- o fluxo principal de ingestão e processamento estiver validado;
+- o ciclo de cargas originais e complementares estiver validado;
+- os cenários críticos de restart estiverem validados;
+- a integridade das operações concorrentes estiver demonstrada;
+- a suíte completa de testes estiver aprovada;
+- os resultados de performance estiverem documentados;
+- o ambiente de execução for reproduzível;
+- a documentação representar o comportamento implementado;
+- a primeira release do MVP estiver publicada.
+
+```text
+Core implementado
+        ↓
+Validação final
+        ↓
+Benchmark
+        ↓
+Ambiente reproduzível
+        ↓
+Documentação
+        ↓
+Release do MVP
+```
+
+A conclusão do MVP não depende da implementação de novas
+funcionalidades, interfaces gráficas ou arquitetura distribuída.
+
+------------------------------------------------------------------------
+
+## 🔮 Possíveis evoluções futuras
+
+As funcionalidades abaixo representam possibilidades de evolução
+e não fazem parte dos critérios de conclusão do MVP.
 
 ### API e reatividade
 
-- [ ] API REST de acompanhamento
-- [ ] Spring WebFlux
-- [ ] SSE
-- [ ] Eventos de progresso
-- [ ] Dashboard
+- API REST de acompanhamento;
+- Spring WebFlux;
+- Server-Sent Events (SSE);
+- eventos de progresso;
+- dashboard.
 
 ### Observabilidade
 
-- [x] Dependência do Actuator
-- [ ] Métricas operacionais com Micrometer
-- [ ] Prometheus
-- [ ] Grafana
-
-### Infraestrutura/documentação
-
-- [ ] Docker / Docker Compose para execução da aplicação
-- [ ] OpenAPI / Swagger
-- [ ] Revisar `ddl-auto` para uso consistente do Flyway
+- métricas operacionais com Micrometer;
+- Prometheus;
+- Grafana.
 
 ### Arquitetura distribuída
 
-- [ ] RabbitMQ
-- [ ] Evento de chegada
-- [ ] Workers
-- [ ] Múltiplos consumidores
-- [ ] Processamento distribuído
-- [ ] Testes de concorrência/escalabilidade
+- integração com mensageria;
+- eventos de chegada de arquivos;
+- múltiplos workers;
+- processamento distribuído;
+- escalabilidade horizontal;
+- orquestração de containers.
+
+Essas evoluções poderão ser avaliadas em versões futuras,
+conforme necessidades concretas e objetivos de aprendizado.
+
+Não existe compromisso de implementação dessas funcionalidades
+na versão atual.
 
 ------------------------------------------------------------------------
 
 ## 🎓 Conceitos demonstrados
 
-### Implementados
-
 ```text
+Java 25
 Java NIO
 WatchService
 Files.move
@@ -1063,6 +1536,9 @@ Flyway
 SHA-256
 Idempotência
 Concorrência
+Controle transacional
+Bloqueio pessimista
+Updates condicionais
 Fault Tolerance / Skip
 Rastreabilidade
 Recovery
@@ -1071,20 +1547,34 @@ Processamento parcial controlado
 Restart com estado persistido
 Carga lógica ORIGINAL / COMPLEMENTAR
 Unicidade de registros por carga
-JUnit / Testcontainers
+Conciliação de cargas
+Controle de tentativas
+Identificação de instâncias
+Heartbeat
+Controle de autorização
+Operações compensatórias
+JUnit
+Mockito
+Testcontainers
 ```
 
-### Planejados
+------------------------------------------------------------------------
 
-```text
-Conclusão automática da carga lógica
-Conciliação de arquivos complementares
-WebFlux
-SSE
-Métricas operacionais
-RabbitMQ
-Processamento distribuído
-```
+## ⚠️ Limitações do MVP
+
+O File Pulse possui finalidade educacional e demonstrativa.
+
+A versão atual não oferece garantias de:
+
+- atomicidade distribuída entre filesystem e PostgreSQL;
+- escalabilidade horizontal comprovada;
+- alta disponibilidade validada;
+- observabilidade completa de produção;
+- capacidade máxima de processamento independente do ambiente;
+- interface gráfica de administração.
+
+Os mecanismos de confiabilidade implementados não representam
+uma certificação de prontidão para ambientes produtivos críticos.
 
 ------------------------------------------------------------------------
 
@@ -1096,8 +1586,8 @@ permanece incremental.
 **Não confiar no nome do arquivo para idempotência.** A identidade
 técnica é baseada no conteúdo.
 
-**Não confiar apenas em um `SELECT` para impedir concorrência.** A
-garantia final pertence ao banco.
+**Não confiar apenas em um `SELECT` para impedir concorrência.**
+A garantia final pertence ao banco.
 
 **Não sobrescrever arquivos silenciosamente.** Colisões devem ser
 preservadas e rastreáveis.
@@ -1108,45 +1598,24 @@ Inconsistências possíveis devem ser detectáveis e reconciliáveis.
 **Não reprocessar automaticamente um arquivo potencialmente parcial.**
 Chunks já confirmados precisam ser considerados.
 
-**Não declarar otimizações sem benchmark.** Chunk size e concorrência
-serão definidos por medições.
+**Não confundir uma tentativa operacional com a identidade do Job.**
+O restart deve preservar o estado persistido pelo Spring Batch.
 
-------------------------------------------------------------------------
+**Não permitir operações sobre cargas concluídas.** A integridade
+do estado de negócio deve ser preservada.
 
-## 🔮 Próxima evolução
+**Não declarar otimizações sem benchmark.** Resultados de performance
+devem ser sustentados por medições.
 
-A próxima etapa é concluir a **conciliação de cargas lógicas**.
-
-```text
-logical_load (INCOMPLETA)
-          │
-          ├── ORIGINAL
-          └── COMPLEMENTAR
-                   │
-                   ▼
-        registros únicos gravados
-                   │
-                   ▼
-       comparar com expected_records
-                   │
-          /----------------\
-      pendentes          completo
-         │                  │
-         ▼                  ▼
-    INCOMPLETA           CONCLUIDA
-```
-
-O objetivo é atualizar o status da carga somente quando a quantidade
-de registros **únicos efetivamente persistidos** atingir o total
-esperado. Antes disso, será necessário definir e testar o tratamento
-de duplicidades e os cenários de falha entre arquivos.
+**Não adicionar complexidade sem necessidade concreta.** O escopo
+do MVP deve permanecer controlado.
 
 ------------------------------------------------------------------------
 
 ## 📄 Licença
 
-Este projeto está disponível para fins de estudo, experimentação e
-demonstração técnica.
+Este projeto está disponível para fins de estudo, experimentação
+e demonstração técnica.
 
 ------------------------------------------------------------------------
 
@@ -1154,9 +1623,9 @@ demonstração técnica.
 
 **Jards Guimarães**
 
-Backend Developer \| Java \| Spring Boot \| Quarkus
+Backend Developer | Java | Spring Boot | Quarkus
 
 ------------------------------------------------------------------------
 
-> **File Pulse** --- processamento confiável de arquivos em escala, do
-> filesystem à evolução para arquitetura distribuída.
+> **File Pulse** --- processamento confiável de arquivos com
+> integridade, resiliência e rastreabilidade.
