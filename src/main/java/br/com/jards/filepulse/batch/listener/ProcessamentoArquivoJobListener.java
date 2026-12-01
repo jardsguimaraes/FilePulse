@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import br.com.jards.filepulse.batch.enums.StatusProcessamentoArquivo;
 import br.com.jards.filepulse.batch.repository.ProcessamentoArquivoRepository;
 import br.com.jards.filepulse.batch.repository.ProcessamentoErroRepository;
+import br.com.jards.filepulse.batch.service.CargaLogicaService;
 import br.com.jards.filepulse.batch.service.ControleExecucaoJobService;
 import br.com.jards.filepulse.batch.service.MovimentacaoArquivoService;
 import lombok.extern.log4j.Log4j2;
@@ -23,15 +24,17 @@ public class ProcessamentoArquivoJobListener implements JobExecutionListener {
         private final MovimentacaoArquivoService movimentacaoArquivoService;
         private final ProcessamentoErroRepository processamentoErroRepository;
         private final ControleExecucaoJobService controleExecucaoJobService;
+        private final CargaLogicaService cargaLogicaService;
 
         public ProcessamentoArquivoJobListener(ProcessamentoArquivoRepository processamentoArquivoRepository,
                         MovimentacaoArquivoService movimentacaoArquivoService,
                         ProcessamentoErroRepository processamentoErroRepository,
-                        ControleExecucaoJobService controleExecucaoJobService) {
+                        ControleExecucaoJobService controleExecucaoJobService, CargaLogicaService cargaLogicaService) {
                 this.processamentoArquivoRepository = processamentoArquivoRepository;
                 this.movimentacaoArquivoService = movimentacaoArquivoService;
                 this.processamentoErroRepository = processamentoErroRepository;
                 this.controleExecucaoJobService = controleExecucaoJobService;
+                this.cargaLogicaService = cargaLogicaService;
         }
 
         @Override
@@ -138,6 +141,13 @@ public class ProcessamentoArquivoJobListener implements JobExecutionListener {
                                         quantidadeIgnorada,
                                         mensagemErro,
                                         arquivoFinal.toString());
+
+                        Long idCargaLogica = processamentoArquivoRepository.buscarIdCargaLogica(id);
+                        boolean cargaConcluida = cargaLogicaService.conciliarCarga(idCargaLogica);
+
+                        if (cargaConcluida) {
+                                log.info("Carga lógica concluída. ID: {}", idCargaLogica);
+                        }
 
                         log.info("Processamento finalizado. ID: {}, Status FilePulse: {}, Lidos: {}, Gravados: {}, Ignorados: {}",
                                         id,
