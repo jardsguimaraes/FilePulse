@@ -46,7 +46,7 @@ encontrados em sistemas corporativos.
 
 ## 📌 Status atual
 
-🚧 **MVP em fase de finalização**
+**MVP funcional validado — release em preparação**
 
 O núcleo de ingestão, processamento, persistência, recuperação e
 reinício está implementado.
@@ -59,8 +59,8 @@ O escopo funcional do MVP encontra-se congelado (*feature freeze*).
 
 A validação dos comportamentos críticos, os benchmarks representativos
 e a containerização foram realizados. A etapa atual está concentrada
-na revisão das configurações, consolidação da documentação, verificação
-final dos testes e publicação da primeira versão do projeto.
+no versionamento, na validação da versão final e na publicação
+da primeira release do projeto.
 
 ### Implementado
 
@@ -98,6 +98,7 @@ final dos testes e publicação da primeira versão do projeto.
 - monitoramento de instâncias por heartbeat;
 - controle de autorização operacional;
 - operações compensatórias durante falhas de preparação do restart;
+- API REST de consulta de processamentos com paginação;
 - testes unitários;
 - infraestrutura de testes de integração com Testcontainers;
 - conciliação automática da carga lógica validada por teste de regressão;
@@ -112,10 +113,7 @@ final dos testes e publicação da primeira versão do projeto.
 
 ### Em finalização
 
-- execução final da suíte completa de testes;
-- documentação dos benchmarks realizados;
-- revisão da estratégia de gerenciamento do schema;
-- consolidação da documentação;
+- versionamento e validação da versão final;
 - publicação da release do MVP.
 
 ### Evoluções futuras
@@ -123,7 +121,7 @@ final dos testes e publicação da primeira versão do projeto.
 As funcionalidades abaixo não fazem parte do escopo de conclusão
 do MVP:
 
-- API REST de acompanhamento;
+- ampliação da API REST de acompanhamento;
 - Spring WebFlux;
 - Server-Sent Events (SSE);
 - dashboard;
@@ -999,17 +997,29 @@ O versionamento contempla estruturas relacionadas ao processamento,
 rejeições, auditoria, cargas lógicas, unicidade de registros,
 tentativas e controle de instâncias.
 
-A configuração atual também possui:
+A configuração validada para o MVP é:
 
 ```yaml
 spring:
   jpa:
+    open-in-view: false
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
+  batch:
+    jdbc:
+      initialize-schema: always
+    job:
+      enabled: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
 ```
 
-Como o Flyway é o mecanismo escolhido para versionar o schema,
-essa configuração será revisada durante a finalização do MVP.
+O Flyway gerencia o schema de negócio (V1 a V13), enquanto o Hibernate
+valida o mapeamento sem alterar o schema. O Spring Batch inicializa suas
+próprias tabelas de metadados. O baseline automático permanece desabilitado
+para evitar adoção silenciosa de schemas preexistentes não versionados.
+A configuração foi validada em banco vazio e banco existente via Docker Compose.
 
 ------------------------------------------------------------------------
 
@@ -1238,21 +1248,25 @@ Os cenários documentados incluem:
 
 ### Validação final do MVP
 
-A etapa final prioriza os seguintes comportamentos:
+A suíte completa foi executada com `mvn clean verify` em 01/12/2026:
 
 ```text
-ORIGINAL → COMPLEMENTAR → CONCLUIDA
-
-FALHOU → reserva de reinício → restart
-
-reservas concorrentes → integridade preservada
+Tests run: 153, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
 ```
 
-Novos testes serão adicionados somente quando necessários para
-validar comportamentos críticos ainda não cobertos.
+A revisão funcional identificou 21 classes de testes e cenários de:
 
-Não existe uma meta arbitrária de percentual de cobertura para
-a conclusão do MVP.
+- conciliação ORIGINAL / COMPLEMENTAR / CONCLUIDA;
+- concorrência entre conciliação e reserva de reinício, nas duas ordens;
+- fencing transacional e rejeição de tentativas ou instâncias inválidas;
+- rollback e preservação de chunks confirmados;
+- recuperação de abandonos e auditoria de órfãos;
+- restart e registros ignorados;
+- consultas REST, paginação e migrations em PostgreSQL real via Testcontainers.
+
+A revisão considera os cenários declarados e os resultados executados;
+não equivale a uma medição de cobertura de linhas ou branches por JaCoCo.
 
 ------------------------------------------------------------------------
 
@@ -1261,38 +1275,56 @@ a conclusão do MVP.
 O File Pulse foi projetado para processar arquivos de grande
 volume utilizando leitura incremental e processamento em chunks.
 
-Foram executados benchmarks locais com 10.000, 100.000 e
-1.000.000 de registros. A consolidação dos resultados e das
-características do ambiente permanece na etapa final do MVP.
+Foram executados três benchmarks locais em 01/12/2026, sequencialmente
+na mesma JVM, com PostgreSQL local e processamento por chunks de 10 registros.
 
-### Volumes de referência
+### Ambiente de execução
 
-| Cenário | Registros |
-| --- | ---: |
-| Validação inicial | 10.000 |
-| Volume intermediário | 100.000 |
-| Alto volume | 1.000.000 |
-| Escala ampliada (opcional) | 5.000.000 |
+| Componente | Especificação |
+| --- | --- |
+| Sistema operacional | Ubuntu 26.04.1 LTS |
+| Kernel | Linux 7.0.0-44-generic |
+| CPU | Intel Core i7-10510U, 4 núcleos / 8 threads, 1,80–4,90 GHz |
+| Arquitetura | x86_64 |
+| RAM reconhecida | 14 GiB |
+| Armazenamento disponível | Crucial BX500 SATA 1 TB e ADATA NVMe 256 GB |
+| Java | OpenJDK 25.0.5.1 |
+| Maven | 3.9.14 |
+| Spring Boot | 3.5.16 |
+| PostgreSQL | 16.13 |
 
-### Métricas
+### Resultados
 
-- tempo total de processamento;
-- throughput em registros por segundo;
-- tamanho do chunk;
-- quantidade de registros processados;
-- quantidade de registros persistidos;
-- quantidade de registros ignorados;
-- consumo de memória, quando mensurável;
-- impacto observado no PostgreSQL.
+| Métrica | B01 | B02 | B03 |
+| --- | ---: | ---: | ---: |
+| Registros | 10.000 | 100.000 | 1.000.000 |
+| Tempo do Step (s) | 3,637 | 18,525 | 177,974 |
+| Tempo do Job (s) | 3,666 | 18,541 | 177,984 |
+| Tempo ponta a ponta (s) | 7,782 | 23,624 | 183,277 |
+| Throughput do Job (reg/s) | 2.728 | 5.393 | 5.618 |
+| Registros persistidos | 10.000 | 100.000 | 1.000.000 |
+| Registros ignorados | 0 | 0 | 0 |
+| Carga lógica | CONCLUIDA | CONCLUIDA | CONCLUIDA |
 
-Os resultados serão documentados juntamente com as características
-do ambiente utilizado.
+O throughput é calculado dividindo os registros pelo tempo do Job.
+O tempo ponta a ponta inclui a detecção pelo watcher, a verificação de
+estabilidade e o processamento até a conclusão do Job.
 
-Nenhum tamanho de chunk será declarado ideal antes de medições
-reais.
+Foram persistidos 1.110.000 registros em 200,191 segundos acumulados de
+Jobs. A conferência no PostgreSQL confirmou a quantidade esperada e
+persistida, sem pendências, nos três cenários.
 
-O objetivo do benchmark é demonstrar o comportamento do MVP,
-não realizar uma campanha extensiva de otimização.
+### Análise e limitações
+
+Entre B02 e B03, o volume aumentou 10 vezes e o tempo do Job aumentou
+aproximadamente 9,60 vezes, indicando comportamento próximo da
+linearidade nesse intervalo. O throughput observado cresceu cerca de 4,2%.
+
+- Uma execução por cenário, na mesma JVM; aquecimento e caches podem influenciar os resultados.
+- CPU, memória e I/O não foram monitorados durante os benchmarks.
+- Não foi confirmado qual dispositivo físico armazenava os arquivos e o banco.
+- Não houve teste de saturação, repetição estatística ou comparação entre tamanhos de chunk.
+- Os resultados caracterizam o ambiente avaliado, não a capacidade máxima da aplicação.
 
 ------------------------------------------------------------------------
 
@@ -1459,7 +1491,7 @@ do ciclo de vida dos containers.
 Crie um arquivo de exemplo na raiz do repositório:
 
 ```bash
-cat > clientes.csv <<'CSV'
+cat > /tmp/clientes.csv <<'CSV'
 idCarga|CAIXA-20261201-888001
 tipoArquivo|ORIGINAL
 totalRegistros|3
@@ -1474,7 +1506,7 @@ Utilize um `idCarga` ainda não cadastrado para cada nova carga ORIGINAL.
 Com a aplicação inicializada, copie o arquivo para o container:
 
 ```bash
-docker compose cp clientes.csv filepulse:/tmp/clientes.csv
+docker compose cp /tmp/clientes.csv filepulse:/tmp/clientes.csv
 docker compose exec filepulse sh -c '
 cp /tmp/clientes.csv /app/files/clientes.csv &&
 mv /app/files/clientes.csv /app/files/entrada/
@@ -1556,6 +1588,11 @@ Java 25.0.5.1 e Spring Boot 3.5.16.
 | Recriação dos containers | Dados e arquivo preservados |
 | Flyway após recriação | Schema V13, sem novas migrations |
 
+Após a revisão das configurações, a imagem foi reconstruída e validada
+novamente: banco existente com schema V13 (startup de 5,304 s) e banco
+vazio com aplicação das 13 migrations (startup de 6,444 s), ambos com
+Actuator UP.
+
 A validação comprova o fluxo funcional e a persistência nesse ambiente,
 mas não representa certificação de prontidão para produção.
 
@@ -1616,24 +1653,25 @@ mas não representa certificação de prontidão para produção.
 - [x] Infraestrutura de testes de integração
 - [x] Testcontainers com PostgreSQL
 - [x] Cenários de rollback e restart documentados
-- [ ] Revisar cobertura dos cenários críticos
+- [x] Revisar cobertura dos cenários críticos
 - [x] Validar ciclo ORIGINAL / COMPLEMENTAR / CONCLUIDA
 - [x] Validar reservas concorrentes e integridade do reinício
-- [ ] Executar a suíte completa de testes
+- [x] Executar a suíte completa de testes
 
 ### Performance
 
 - [x] Executar benchmark representativo
 - [x] Registrar tempo de processamento
 - [x] Registrar throughput
-- [ ] Documentar ambiente e resultados
+- [x] Documentar ambiente e resultados
 
 ### Infraestrutura e entrega
 
-- [ ] Revisar `ddl-auto` para uso consistente do Flyway
+- [x] Revisar `ddl-auto` para uso consistente do Flyway
 - [x] Docker Compose para execução reproduzível
 - [x] Consolidar instruções de execução
-- [ ] Atualizar documentação com resultados finais
+- [x] Atualizar documentação com resultados finais
+- [ ] Definir versão e validar o artefato final
 - [ ] Publicar release do MVP
 
 ------------------------------------------------------------------------
@@ -1678,7 +1716,7 @@ e não fazem parte dos critérios de conclusão do MVP.
 
 ### API e reatividade
 
-- API REST de acompanhamento;
+- ampliação da API REST de acompanhamento;
 - Spring WebFlux;
 - Server-Sent Events (SSE);
 - eventos de progresso;
@@ -1768,6 +1806,9 @@ A versão atual não oferece garantias de:
 
 Os mecanismos de confiabilidade implementados não representam
 uma certificação de prontidão para ambientes produtivos críticos.
+A interrupção abrupta entre a finalização do processamento e a
+conciliação da carga lógica não foi especificamente validada.
+A cobertura percentual de código não foi mensurada.
 
 ------------------------------------------------------------------------
 
