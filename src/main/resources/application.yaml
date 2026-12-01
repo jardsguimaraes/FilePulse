@@ -10,8 +10,9 @@ spring:
         driver-class-name: org.postgresql.Driver
 
     jpa:
+        open-in-view: false
         hibernate:
-            ddl-auto: update
+            ddl-auto: validate
 
     batch:
         jdbc:
@@ -21,8 +22,7 @@ spring:
 
     flyway:
         enabled: true
-        baseline-on-migrate: true
-        baseline-version: 0
+        baseline-on-migrate: false
 
 fileprocessor:
     directory:
