@@ -22,69 +22,69 @@ import br.com.jards.filepulse.batch.model.CargaLogica;
 @Import(CargaLogicaRepository.class)
 class CargaLogicaRepositoryTest {
 
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16");
+        @Container
+        @ServiceConnection
+        static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16");
 
-    @Autowired
-    private CargaLogicaRepository repository;
+        @Autowired
+        private CargaLogicaRepository repository;
 
-    @Test
-    void deveCriarCargaLogica() {
+        @Test
+        void deveCriarCargaLogica() {
 
-        CargaLogica carga = repository.criar(
-                "CAIXA-20261112-000001",
-                100000L);
+                CargaLogica carga = repository.criar(
+                                "CAIXA-20261112-000001",
+                                100000L);
 
-        assertNotNull(carga.id());
-        assertEquals(
-                "CAIXA-20261112-000001",
-                carga.idCarga());
-        assertEquals(100000L, carga.totalRegistros());
-        assertEquals(
-                StatusCargaLogica.INCOMPLETA,
-                carga.status());
-    }
+                assertNotNull(carga.id());
+                assertEquals(
+                                "CAIXA-20261112-000001",
+                                carga.idCarga());
+                assertEquals(100000L, carga.totalRegistros());
+                assertEquals(
+                                StatusCargaLogica.INCOMPLETA,
+                                carga.status());
+        }
 
-    @Test
-    void deveBuscarCargaExistente() {
+        @Test
+        void deveBuscarCargaExistente() {
 
-        CargaLogica criada = repository.criar(
-                "CAIXA-20261112-000002",
-                50000L);
+                CargaLogica criada = repository.criar(
+                                "CAIXA-20261112-000002",
+                                50000L);
 
-        CargaLogica encontrada = repository
-                .buscarPorIdCarga(criada.idCarga())
-                .orElseThrow();
+                CargaLogica encontrada = repository
+                                .buscarPorId(criada.idCarga())
+                                .orElseThrow();
 
-        assertEquals(criada.id(), encontrada.id());
-        assertEquals(criada.idCarga(), encontrada.idCarga());
-        assertEquals(
-                criada.totalRegistros(),
-                encontrada.totalRegistros());
-        assertEquals(
-                StatusCargaLogica.INCOMPLETA,
-                encontrada.status());
-    }
+                assertEquals(criada.id(), encontrada.id());
+                assertEquals(criada.idCarga(), encontrada.idCarga());
+                assertEquals(
+                                criada.totalRegistros(),
+                                encontrada.totalRegistros());
+                assertEquals(
+                                StatusCargaLogica.INCOMPLETA,
+                                encontrada.status());
+        }
 
-    @Test
-    void deveRetornarOptionalVazioQuandoCargaNaoExiste() {
+        @Test
+        void deveRetornarOptionalVazioQuandoCargaNaoExiste() {
 
-        var resultado = repository.buscarPorIdCarga(
-                "CAIXA-20261112-999999");
+                var resultado = repository.buscarPorId(
+                                "CAIXA-20261112-999999");
 
-        assertTrue(resultado.isEmpty());
-    }
+                assertTrue(resultado.isEmpty());
+        }
 
-    @Test
-    void deveRejeitarIdentificadorDuplicado() {
+        @Test
+        void deveRejeitarIdentificadorDuplicado() {
 
-        String idCarga = "CAIXA-20261112-000003";
+                String idCarga = "CAIXA-20261112-000003";
 
-        repository.criar(idCarga, 100000L);
+                repository.criar(idCarga, 100000L);
 
-        assertThrows(
-                DuplicateKeyException.class,
-                () -> repository.criar(idCarga, 100000L));
-    }
+                assertThrows(
+                                DuplicateKeyException.class,
+                                () -> repository.criar(idCarga, 100000L));
+        }
 }

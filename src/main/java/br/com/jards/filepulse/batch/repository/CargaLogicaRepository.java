@@ -17,7 +17,7 @@ public class CargaLogicaRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public Optional<CargaLogica> buscarPorIdCarga(String idCarga) {
+    public Optional<CargaLogica> buscarPorId(String idCarga) {
         String sql = """
                     SELECT
                         id,
@@ -36,6 +36,30 @@ public class CargaLogicaRepository {
                         rs.getLong("expected_records"),
                         StatusCargaLogica.valueOf(rs.getString("status"))),
                 idCarga)
+                .stream()
+                .findFirst();
+    }
+
+    public Optional<CargaLogica> buscarPorId(Long idCargaLogica) {
+
+        String sql = """
+                    SELECT
+                        id,
+                        load_identifier,
+                        expected_records,
+                        status
+                    FROM logical_load
+                    WHERE id = ?
+                """;
+
+        return jdbcTemplate.query(
+                sql,
+                (rs, rowNum) -> new CargaLogica(
+                        rs.getLong("id"),
+                        rs.getString("load_identifier"),
+                        rs.getLong("expected_records"),
+                        StatusCargaLogica.valueOf(rs.getString("status"))),
+                idCargaLogica)
                 .stream()
                 .findFirst();
     }

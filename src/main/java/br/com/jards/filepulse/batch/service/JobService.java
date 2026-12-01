@@ -154,7 +154,8 @@ public class JobService {
 
         try {
             UUID idInstancia = identidadeInstanciaService.obterIdInstancia();
-            reservado = processamentoArquivoRepository.reservarTentativa(
+            reservado = cargaLogicaService.reservarTentativaReinicio(
+                    idCargaLogica,
                     idProcessamentoArquivo,
                     idTentativa,
                     idInstancia,
@@ -276,8 +277,9 @@ public class JobService {
 
         if (!cancelado) {
             log.error(
-        "Não foi possível cancelar a reserva da tentativa {} "
-                + "do processamento {}.", idTentativa, idProcessamentoArquivo);
+                    "Não foi possível cancelar a reserva da tentativa {} "
+                            + "do processamento {}.",
+                    idTentativa, idProcessamentoArquivo);
         }
     }
 

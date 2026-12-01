@@ -55,7 +55,7 @@ class CargaLogicaServiceTest {
                 var metadados = metadados(TipoArquivoCsv.ORIGINAL);
                 var cargaCriada = carga(StatusCargaLogica.INCOMPLETA);
 
-                when(repository.buscarPorIdCarga(ID_CARGA))
+                when(repository.buscarPorId(ID_CARGA))
                                 .thenReturn(Optional.empty());
 
                 when(repository.criar(ID_CARGA, TOTAL_REGISTROS))
@@ -71,7 +71,7 @@ class CargaLogicaServiceTest {
         @Test
         void deveRejeitarCargaOriginalDuplicada() {
 
-                when(repository.buscarPorIdCarga(ID_CARGA))
+                when(repository.buscarPorId(ID_CARGA))
                                 .thenReturn(Optional.of(
                                                 carga(StatusCargaLogica.INCOMPLETA)));
 
@@ -84,7 +84,7 @@ class CargaLogicaServiceTest {
         @Test
         void deveRejeitarComplementarSemCargaOriginal() {
 
-                when(repository.buscarPorIdCarga(ID_CARGA)).thenReturn(Optional.empty());
+                when(repository.buscarPorId(ID_CARGA)).thenReturn(Optional.empty());
 
                 assertThrows(
                                 IllegalArgumentException.class,
@@ -96,7 +96,7 @@ class CargaLogicaServiceTest {
         @Test
         void deveRejeitarComplementarComCargaConcluida() {
 
-                when(repository.buscarPorIdCarga(ID_CARGA))
+                when(repository.buscarPorId(ID_CARGA))
                                 .thenReturn(Optional.of(carga(StatusCargaLogica.CONCLUIDA)));
 
                 IllegalArgumentException erro = assertThrows(
@@ -109,7 +109,7 @@ class CargaLogicaServiceTest {
         @Test
         void deveRejeitarComplementarComTotalDivergente() {
 
-                when(repository.buscarPorIdCarga(ID_CARGA))
+                when(repository.buscarPorId(ID_CARGA))
                                 .thenReturn(Optional.of(carga(StatusCargaLogica.INCOMPLETA)));
 
                 var metadados = new MetadadosArquivoCsv(
@@ -129,7 +129,7 @@ class CargaLogicaServiceTest {
 
                 var cargaExistente = carga(StatusCargaLogica.INCOMPLETA);
 
-                when(repository.buscarPorIdCarga(ID_CARGA))
+                when(repository.buscarPorId(ID_CARGA))
                                 .thenReturn(Optional.of(cargaExistente));
 
                 CargaLogica resultado = service.prepararCarga(metadados(TipoArquivoCsv.COMPLEMENTAR));
@@ -159,7 +159,7 @@ class CargaLogicaServiceTest {
                 var arquivo = Path.of("complementar.csv");
                 var hashArquivo = "hash-teste";
 
-                when(repository.buscarPorIdCarga(ID_CARGA))
+                when(repository.buscarPorId(ID_CARGA))
                                 .thenReturn(Optional.of(cargaExistente));
 
                 when(processamentoArquivoRepository.criar(
@@ -198,7 +198,7 @@ class CargaLogicaServiceTest {
 
         @Test
         void deveRejeitarOriginalQuandoCargaJaConcluida() {
-                when(repository.buscarPorIdCarga(ID_CARGA))
+                when(repository.buscarPorId(ID_CARGA))
                                 .thenReturn(Optional.of(
                                                 carga(StatusCargaLogica.CONCLUIDA)));
 
@@ -215,7 +215,7 @@ class CargaLogicaServiceTest {
                 var arquivo = Path.of("original.csv");
                 var cargaCriada = carga(StatusCargaLogica.INCOMPLETA);
 
-                when(repository.buscarPorIdCarga(ID_CARGA))
+                when(repository.buscarPorId(ID_CARGA))
                                 .thenReturn(Optional.empty());
 
                 when(repository.criar(ID_CARGA, TOTAL_REGISTROS))
@@ -257,7 +257,7 @@ class CargaLogicaServiceTest {
 
         @Test
         void deveRejeitarReservaComplementarSemCargaExistente() {
-                when(repository.buscarPorIdCarga(ID_CARGA))
+                when(repository.buscarPorId(ID_CARGA))
                                 .thenReturn(Optional.empty());
 
                 assertThrows(IllegalArgumentException.class,
@@ -272,7 +272,7 @@ class CargaLogicaServiceTest {
 
         @Test
         void deveRejeitarReservaDeCargaConcluida() {
-                when(repository.buscarPorIdCarga(ID_CARGA))
+                when(repository.buscarPorId(ID_CARGA))
                                 .thenReturn(Optional.of(
                                                 carga(StatusCargaLogica.CONCLUIDA)));
 
@@ -287,7 +287,7 @@ class CargaLogicaServiceTest {
 
         @Test
         void deveRejeitarReservaComTotalDivergente() {
-                when(repository.buscarPorIdCarga(ID_CARGA))
+                when(repository.buscarPorId(ID_CARGA))
                                 .thenReturn(Optional.of(
                                                 carga(StatusCargaLogica.INCOMPLETA)));
 
@@ -385,6 +385,174 @@ class CargaLogicaServiceTest {
                                 ID_CARGA,
                                 tipoArquivo,
                                 TOTAL_REGISTROS);
+        }
+
+        @Test
+        void deveReservarTentativaReinicioQuandoCargaIncompleta() {
+
+                UUID idTentativa = UUID.randomUUID();
+                String caminhoArquivo = "./files/erro/clientes.csv";
+
+                when(repository.buscarPorId(10L))
+                                .thenReturn(Optional.of(
+                                                carga(StatusCargaLogica.INCOMPLETA)));
+
+                when(processamentoArquivoRepository.buscarIdCargaLogica(42L))
+                                .thenReturn(10L);
+
+                when(processamentoArquivoRepository.reservarTentativa(
+                                42L,
+                                idTentativa,
+                                ID_INSTANCIA,
+                                caminhoArquivo))
+                                .thenReturn(true);
+
+                boolean resultado = service.reservarTentativaReinicio(
+                                10L,
+                                42L,
+                                idTentativa,
+                                ID_INSTANCIA,
+                                caminhoArquivo);
+
+                assertTrue(resultado);
+
+                var ordem = inOrder(
+                                repository,
+                                processamentoArquivoRepository);
+
+                ordem.verify(repository).bloquearCarga(10L);
+
+                ordem.verify(repository).buscarPorId(10L);
+
+                ordem.verify(processamentoArquivoRepository)
+                                .buscarIdCargaLogica(42L);
+
+                ordem.verify(processamentoArquivoRepository)
+                                .reservarTentativa(
+                                                42L,
+                                                idTentativa,
+                                                ID_INSTANCIA,
+                                                caminhoArquivo);
+        }
+
+        @Test
+        void deveImpedirReinicioQuandoCargaConcluida() {
+
+                when(repository.buscarPorId(10L))
+                                .thenReturn(Optional.of(
+                                                carga(StatusCargaLogica.CONCLUIDA)));
+
+                var exception = assertThrows(
+                                IllegalStateException.class,
+                                () -> service.reservarTentativaReinicio(
+                                                10L,
+                                                42L,
+                                                UUID.randomUUID(),
+                                                ID_INSTANCIA,
+                                                "./files/erro/clientes.csv"));
+
+                assertTrue(exception.getMessage().contains("CONCLUIDA"));
+
+                var ordem = inOrder(repository);
+
+                ordem.verify(repository).bloquearCarga(10L);
+                ordem.verify(repository).buscarPorId(10L);
+
+                verifyNoInteractions(processamentoArquivoRepository);
+        }
+
+        @Test
+        void deveImpedirReinicioQuandoCargaNaoExiste() {
+
+                doThrow(new IllegalArgumentException(
+                                "Carga lógica não encontrada: 10"))
+                                .when(repository)
+                                .bloquearCarga(10L);
+
+                var exception = assertThrows(
+                                IllegalArgumentException.class,
+                                () -> service.reservarTentativaReinicio(
+                                                10L,
+                                                42L,
+                                                UUID.randomUUID(),
+                                                ID_INSTANCIA,
+                                                "./files/erro/clientes.csv"));
+
+                assertEquals(
+                                "Carga lógica não encontrada: 10",
+                                exception.getMessage());
+
+                verify(repository, never()).buscarPorId(anyLong());
+
+                verifyNoInteractions(processamentoArquivoRepository);
+        }
+
+        @Test
+        void deveImpedirReinicioQuandoProcessamentoPertenceAOutraCarga() {
+
+                when(repository.buscarPorId(10L))
+                                .thenReturn(Optional.of(
+                                                carga(StatusCargaLogica.INCOMPLETA)));
+
+                when(processamentoArquivoRepository.buscarIdCargaLogica(42L))
+                                .thenReturn(20L);
+
+                var exception = assertThrows(
+                                IllegalArgumentException.class,
+                                () -> service.reservarTentativaReinicio(
+                                                10L,
+                                                42L,
+                                                UUID.randomUUID(),
+                                                ID_INSTANCIA,
+                                                "./files/erro/clientes.csv"));
+
+                assertEquals(
+                                "O processamento 42 não pertence à carga lógica 10",
+                                exception.getMessage());
+
+                verify(processamentoArquivoRepository, never())
+                                .reservarTentativa(
+                                                anyLong(),
+                                                any(UUID.class),
+                                                any(UUID.class),
+                                                anyString());
+        }
+
+        @Test
+        void deveRetornarFalseQuandoReservaDeReinicioForRecusada() {
+
+                UUID idTentativa = UUID.randomUUID();
+                String caminhoArquivo = "./files/erro/clientes.csv";
+
+                when(repository.buscarPorId(10L))
+                                .thenReturn(Optional.of(
+                                                carga(StatusCargaLogica.INCOMPLETA)));
+
+                when(processamentoArquivoRepository.buscarIdCargaLogica(42L))
+                                .thenReturn(10L);
+
+                when(processamentoArquivoRepository.reservarTentativa(
+                                42L,
+                                idTentativa,
+                                ID_INSTANCIA,
+                                caminhoArquivo))
+                                .thenReturn(false);
+
+                boolean resultado = service.reservarTentativaReinicio(
+                                10L,
+                                42L,
+                                idTentativa,
+                                ID_INSTANCIA,
+                                caminhoArquivo);
+
+                assertFalse(resultado);
+
+                verify(processamentoArquivoRepository)
+                                .reservarTentativa(
+                                                42L,
+                                                idTentativa,
+                                                ID_INSTANCIA,
+                                                caminhoArquivo);
         }
 
 }

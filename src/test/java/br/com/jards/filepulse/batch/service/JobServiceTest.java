@@ -127,7 +127,8 @@ public class JobServiceTest {
 
                 var tentativaCaptor = ArgumentCaptor.forClass(UUID.class);
 
-                verify(fileProcessingRepository).reservarTentativa(
+                verify(cargaLogicaService).reservarTentativaReinicio(
+                                eq(ID_CARGA_LOGICA),
                                 eq(ID_PROCESSAMENTO),
                                 tentativaCaptor.capture(),
                                 eq(ID_INSTANCIA),
@@ -220,7 +221,8 @@ public class JobServiceTest {
 
                 var tentativaCaptor = ArgumentCaptor.forClass(UUID.class);
 
-                verify(fileProcessingRepository).reservarTentativa(
+                verify(cargaLogicaService).reservarTentativaReinicio(
+                                eq(ID_CARGA_LOGICA),
                                 eq(ID_PROCESSAMENTO),
                                 tentativaCaptor.capture(),
                                 eq(ID_INSTANCIA),
@@ -285,7 +287,8 @@ public class JobServiceTest {
                 when(controleExecucaoJobService.iniciarPreparacao(any(UUID.class)))
                                 .thenReturn(true);
 
-                when(fileProcessingRepository.reservarTentativa(
+                when(cargaLogicaService.reservarTentativaReinicio(
+                                eq(ID_CARGA_LOGICA),
                                 eq(ID_PROCESSAMENTO),
                                 any(UUID.class),
                                 eq(ID_INSTANCIA),

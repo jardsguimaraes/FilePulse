@@ -50,7 +50,7 @@ public class CargaLogicaService {
     }
 
     private CargaLogica prepararComplementar(MetadadosArquivoCsv metadados) {
-        CargaLogica carga = repository.buscarPorIdCarga(metadados.idCarga())
+        CargaLogica carga = repository.buscarPorId(metadados.idCarga())
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Carga lógica não encontrada: %s".formatted(metadados.idCarga())));
 
@@ -70,7 +70,7 @@ public class CargaLogicaService {
     }
 
     private CargaLogica prepararOriginal(MetadadosArquivoCsv metadados) {
-        repository.buscarPorIdCarga(metadados.idCarga())
+        repository.buscarPorId(metadados.idCarga())
                 .ifPresent(carga -> {
                     throw new IllegalArgumentException(
                             "Já existe uma carga com o identificador: %s".formatted(metadados.idCarga()));
@@ -101,7 +101,7 @@ public class CargaLogicaService {
         if (metadados.tipoArquivo() == TipoArquivoCsv.ORIGINAL) {
             carga = prepararOriginal(metadados);
         } else if (metadados.tipoArquivo() == TipoArquivoCsv.COMPLEMENTAR) {
-            var cargaExistente = repository.buscarPorIdCarga(metadados.idCarga())
+            var cargaExistente = repository.buscarPorId(metadados.idCarga())
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Carga lógica não encontrada: %s".formatted(metadados.idCarga())));
 
@@ -132,4 +132,33 @@ public class CargaLogicaService {
                 idTentativa);
     }
 
+    @Transactional
+    public boolean reservarTentativaReinicio(Long idCargaLogica, Long idProcessamentoArquivo, UUID idTentativa,
+            UUID idInstancia, String caminhoArquivo) {
+
+        Objects.requireNonNull(idCargaLogica, "O ID da carga lógica é obrigatório");
+        Objects.requireNonNull(idProcessamentoArquivo, "O ID do processamento é obrigatório");
+
+        repository.bloquearCarga(idCargaLogica);
+
+        var carga = repository.buscarPorId(idCargaLogica)
+                .orElseThrow(
+                        () -> new IllegalArgumentException("Carga lógica não encontrada: %d".formatted(idCargaLogica)));
+
+        if (carga.status() != StatusCargaLogica.INCOMPLETA) {
+            throw new IllegalStateException(
+                    "Não é possível reiniciar um processamento da carga lógica %d. Status atual: %s"
+                            .formatted(idCargaLogica, carga.status()));
+        }
+
+        Long idCargaAssociada = processamentoArquivoRepository.buscarIdCargaLogica(idProcessamentoArquivo);
+
+        if (!Objects.equals(idCargaLogica, idCargaAssociada)) {
+            throw new IllegalArgumentException("O processamento %d não pertence à carga lógica %d"
+                    .formatted(idProcessamentoArquivo, idCargaLogica));
+        }
+
+        return processamentoArquivoRepository.reservarTentativa(idProcessamentoArquivo, idTentativa, idInstancia,
+                caminhoArquivo);
+    }
 }
